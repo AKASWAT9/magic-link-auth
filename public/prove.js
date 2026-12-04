@@ -32,6 +32,21 @@ function fmtUS(p) { const d = String(p || '').replace(/\D/g, '').slice(-10); ret
 // Estilo del paso 2: 'link' (Instant Link Auth) | 'instant' (OTP 4 dígitos en pantalla)
 let PASO2 = 'link';
 
+// Estado del envío (lo refresca pintarEnvio): 'demo' | 'real' y el nº verificado.
+let ENVIO_MODE = 'demo';
+let TEL_REAL_UI = '';
+// Construye la nota del código bajo el campo de OTP según el modo de envío.
+// En REAL no dice "demo": indica que el SMS salió al número verificado.
+function notaSms(enviadoA, codigo, prefijo) {
+  if (ENVIO_MODE === 'real') {
+    const destino = TEL_REAL_UI || enviadoA;
+    const cod = codigo ? ' — código: <b>' + codigo + '</b>' : '';
+    return '<b>REAL</b> · SMS enviado a ' + destino + cod;
+  }
+  return '<b>(demo)</b> ' + (prefijo || 'Código enviado a ') + enviadoA +
+    (codigo ? ' — en vulnerable viaja en la respuesta: <b>' + codigo + '</b>' : '');
+}
+
 // ---------- modo (lab) ----------
 async function pintarModo() { const r = await api('/api/modo'); $('modoTxt').textContent = r.modo; }
 $('btnModo').onclick = async () => {
@@ -82,6 +97,8 @@ $('combosClose').onclick = () => $('combosBox').classList.add('hidden');
 //        a tu número verificado, sea cual sea el demo elegido.
 async function pintarEnvio() {
   const c = await api('/api/config');
+  ENVIO_MODE = c.envio === 'real' ? 'real' : 'demo';
+  TEL_REAL_UI = c.telReal || '';
   const b = $('envioTxt');
   if (c.envio === 'real') {
     b.textContent = 'REAL → ' + (c.telReal || 'sin nº') + (c.smsPlantilla ? ' · ' + c.smsPlantilla : '');
@@ -109,7 +126,7 @@ $('btnEnvio').onclick = async () => {
       await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' });
     }
     await api('/api/config', { envio: 'real' });
-    alert('Modo REAL activado.\n\n• Elige un demo (botón "combos demo") → se carga ESE prefill.\n• El SMS llegará a TU número verificado, sea cual sea el demo.\n• Usa paso 2 = Instant OTP o método "código" (el flujo "link" no manda SMS).\n\nNota: en el plan trial de Twilio el SMS lleva el texto fijo de la plantilla (sms_2fa), NO estos dígitos; el código usable sigue saliendo en pantalla. Para un SMS con el código real hace falta plan de pago.');
+    alert('Modo REAL activado.\n\n• Elige un demo (botón "combos demo") → se carga ESE prefill.\n• El SMS llegará a TU número verificado, sea cual sea el demo.\n• Usa paso 2 = Instant OTP o método "código" (el flujo "link" no manda SMS).\n\nEl SMS lleva el código real del laboratorio. Para que el carrier lo ENTREGUE en EE.UU., el número emisor debe estar registrado en una campaña A2P 10DLC (si no, Twilio lo marca "Undelivered", error 30034).');
   }
   pintarEnvio();
 };
@@ -145,8 +162,8 @@ $('b-continue').onclick = async () => {
     const io = await api('/eapply/sendInstantOTP.action', { 'applyVTO.applicantVO.payfonePrefillFlg': 'YES' });
     $('vend').textContent = fmtUS(phone);
     const dm = $('iotpdemo');
-    dm.style.display = io.codigo ? 'block' : 'none';
-    dm.innerHTML = io.codigo ? '<b>(demo)</b> Código enviado a ' + io.enviado_a + ' — en vulnerable viaja en la respuesta: <b>' + io.codigo + '</b>' : '';
+    dm.style.display = (io.codigo || ENVIO_MODE === 'real') ? 'block' : 'none';
+    dm.innerHTML = (io.codigo || ENVIO_MODE === 'real') ? notaSms(io.enviado_a, io.codigo) : '';
     screen('sc-verify'); step('start');
     return;
   }
@@ -173,8 +190,8 @@ $('iresend').onclick = async (e) => {
   e.preventDefault();
   const io = await api('/eapply/sendInstantOTP.action', { 'applyVTO.applicantVO.payfonePrefillFlg': 'YES' });
   const dm = $('iotpdemo');
-  dm.style.display = io.codigo ? 'block' : 'none';
-  dm.innerHTML = io.codigo ? '<b>(demo)</b> Nuevo código a ' + io.enviado_a + ': <b>' + io.codigo + '</b>' : '';
+  dm.style.display = (io.codigo || ENVIO_MODE === 'real') ? 'block' : 'none';
+  dm.innerHTML = (io.codigo || ENVIO_MODE === 'real') ? notaSms(io.enviado_a, io.codigo, 'Nuevo código a ') : '';
 };
 
 // ---------- 2) CHECK YOUR PHONE (link + polling) ----------
@@ -247,9 +264,13 @@ $('b-sendcode').onclick = async () => {
   if (!r.ok) { $('err-opt').textContent = r.error || 'Could not send code.'; $('err-opt').style.display = 'block'; return; }
   const dm = $('otpdemo');
   dm.style.display = 'block';
-  dm.innerHTML = r.codigo
-    ? '<b>(demo)</b> Código enviado a ' + r.enviado_a + ' — en vulnerable viaja en la respuesta: <b>' + r.codigo + '</b>'
-    : '<b>(demo)</b> Código enviado a ' + r.enviado_a + ' (modo seguro: no se revela).';
+  if (ENVIO_MODE === 'real') {
+    dm.innerHTML = notaSms(r.enviado_a, r.codigo);
+  } else {
+    dm.innerHTML = r.codigo
+      ? '<b>(demo)</b> Código enviado a ' + r.enviado_a + ' — en vulnerable viaja en la respuesta: <b>' + r.codigo + '</b>'
+      : '<b>(demo)</b> Código enviado a ' + r.enviado_a + ' (modo seguro: no se revela).';
+  }
   $('otpwrap').classList.remove('hidden');
   $('otp').focus();
 };
