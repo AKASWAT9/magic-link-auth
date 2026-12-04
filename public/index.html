@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Entrar con enlace magico</title>
+  <style>
+    :root { color-scheme: dark }
+    * { box-sizing: border-box }
+    body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6;
+           display:grid; place-items:center; min-height:100vh; margin:0 }
+    .card { background:#141925; border:1px solid #232a3b; border-radius:16px;
+            padding:32px; max-width:420px; width:90%; box-shadow:0 10px 40px rgba(0,0,0,.4) }
+    h1 { font-size:22px; margin:0 0 6px }
+    .sub { color:#9aa4b2; margin:0 0 22px; line-height:1.5 }
+    label { display:block; font-size:13px; color:#9aa4b2; margin-bottom:6px }
+    input { width:100%; padding:12px 14px; border-radius:10px; border:1px solid #2a3245;
+            background:#0f1420; color:#e6e6e6; font-size:15px }
+    button { width:100%; margin-top:14px; padding:12px; border:0; border-radius:10px;
+             background:#3b6fe0; color:#fff; font-size:15px; font-weight:600; cursor:pointer }
+    button:hover { background:#3463cf }
+    .msg { margin-top:16px; padding:12px 14px; border-radius:10px; display:none;
+           background:#13251a; border:1px solid #1f5137; color:#49d17f; line-height:1.4 }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Entrar</h1>
+    <p class="sub">Te enviaremos un enlace de acceso a tu correo. Sin contrasenas.</p>
+
+    <form id="form">
+      <label for="email">Tu email</label>
+      <input id="email" name="email" type="email" placeholder="tu@correo.com" required autocomplete="email">
+      <button type="submit">Enviar enlace</button>
+    </form>
+
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById('form');
+    const msg = document.getElementById('msg');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value;
+      const r = await fetch('/auth/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const data = await r.json();
+      msg.textContent = data.message || 'Si el email es valido, te enviamos un enlace.';
+      msg.style.display = 'block';
+      form.reset();
+    });
+  </script>
+</body>
+</html>

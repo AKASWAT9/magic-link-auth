@@ -1,0 +1,21 @@
+{
+  "name": "magic-link-auth",
+  "version": "1.0.0",
+  "description": "Sistema de autenticacion por enlace magico (instant-link / magic-link) con las 7 protecciones de seguridad.",
+  "type": "module",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "nodemailer": "^10.6.3"
+  }
+}
