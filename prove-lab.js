@@ -67,6 +67,8 @@ let VERIF_LARGO = 4;
 const sesiones = new Map(); // psid -> { verificado, ident, prefill, challenge, link, instantOtp, intentosCod }
 const INBOX = [];           // bandeja SMS simulada
 const intentosId = new Map();
+// Estado del ultimo envio por el proveedor real (diagnostico Twilio). Sin secretos.
+let SMS_ESTADO = { intento: false, ok: null, error: null, ts: null, a4: null };
 
 const soloDig = (s) => String(s || '').replace(/[^0-9]/g, '');
 const ultimos10 = (s) => soloDig(s).slice(-10);
@@ -126,7 +128,15 @@ function hacerEnviarSMS(sendSms) {
     const texto = 'Tu codigo de verificacion es: ' + codigo;
     INBOX.unshift({ a: numero, texto, ts: new Date().toLocaleTimeString() });
     if (INBOX.length > 20) INBOX.pop();
-    try { Promise.resolve(sendSms(numero, texto)).catch(() => {}); } catch { /* demo */ }
+    const a4 = soloDig(numero).slice(-4);
+    SMS_ESTADO = { intento: true, ok: null, error: null, ts: new Date().toISOString(), a4 };
+    try {
+      Promise.resolve(sendSms(numero, texto))
+        .then(() => { SMS_ESTADO = { intento: true, ok: true, error: null, ts: new Date().toISOString(), a4 }; })
+        .catch((e) => { SMS_ESTADO = { intento: true, ok: false, error: String(e && e.message || e).slice(0, 500), ts: new Date().toISOString(), a4 }; });
+    } catch (e) {
+      SMS_ESTADO = { intento: true, ok: false, error: String(e && e.message || e).slice(0, 500), ts: new Date().toISOString(), a4 };
+    }
   };
 }
 
@@ -164,6 +174,10 @@ export function mountProveLab(app, sendSms) {
   // --- Bandeja de SMS ---
   app.get('/api/inbox', (req, res) => res.json({ inbox: INBOX, modo: MODO }));
   app.post('/api/inbox/limpiar', (req, res) => { INBOX.length = 0; intentosId.clear(); res.json({ ok: true }); });
+
+  // --- Diagnostico del proveedor real (Twilio): resultado del ultimo envio. ---
+  // No expone credenciales; solo si el proveedor acepto/rechazo y el error exacto.
+  app.get('/api/sms-estado', (req, res) => res.json(SMS_ESTADO));
 
   // --- 1) Verificar identidad: telefono + ultimos 4 del SSN ---
   app.post('/api/verificar-identidad', (req, res) => {
