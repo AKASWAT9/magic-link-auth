@@ -132,6 +132,15 @@ function hacerEnviarSMS(sendSms) {
     INBOX.unshift({ a: numero, texto, ts: new Date().toLocaleTimeString() });
     if (INBOX.length > 20) INBOX.pop();
     const a4 = soloDig(numero).slice(-4);
+    // SMS real SOLO al numero verificado (TEL_REAL). En trial, Twilio rechaza los
+    // numeros no verificados; por eso las identidades ficticias se quedan en modo
+    // DEMO (codigo visible en la bandeja y en la respuesta vulnerable). Asi conviven
+    // el numero verificado (SMS real) y los ficticios (demo) a la vez.
+    const esReal = !!(TEL_REAL && mismoTel(numero, TEL_REAL));
+    if (!esReal) {
+      SMS_ESTADO = { intento: false, ok: null, error: null, ts: new Date().toISOString(), a4, demo: true };
+      return;
+    }
     SMS_ESTADO = { intento: true, ok: null, error: null, ts: new Date().toISOString(), a4 };
     try {
       Promise.resolve(sendSms(numero, texto, { template: SMS_PLANTILLA }))
