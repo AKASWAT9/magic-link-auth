@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Objetivo Prove (OTP / IDOR) — para R-Sec</title>
+  <style>
+    :root { color-scheme: dark }
+    * { box-sizing: border-box }
+    body { font-family: Inter, system-ui, Arial, sans-serif; background:#0F1E2A; color:#e7eef2; margin:0; padding:22px }
+    .wrap { max-width:960px; margin:0 auto }
+    h1 { color:#2dd4bf; margin:0 0 2px; font-size:22px }
+    .sub { color:#9fb3bd; margin:0 0 14px; line-height:1.5; font-size:14px }
+    .modo { float:right; font-size:12px } .modo b{ color:#2dd4bf }
+    .fila { display:flex; gap:16px; flex-wrap:wrap } .col { flex:1; min-width:300px }
+    .card { background:#13293a; border:1px solid #1f3a4d; border-radius:10px; padding:14px 16px; margin-bottom:14px }
+    .card h3 { margin:0 0 8px; font-size:15px; color:#e7eef2 }
+    label { display:block; font-size:12px; color:#9fb3bd; margin:8px 0 3px }
+    input, select { width:100%; box-sizing:border-box; background:#06121b; border:1px solid #1f3a4d; color:#e7eef2; border-radius:7px; padding:8px; font-size:14px }
+    button { background:#0B6E69; color:#fff; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; font-size:13px; margin-top:8px }
+    button:hover { filter:brightness(1.1) } button.sec { background:#27496b }
+    .msg { font-size:13px; margin-top:8px } .ok { color:#34d399 } .bad { color:#f87171 }
+    .aviso { background:#173a2f; border:1px solid #1f6e55; border-radius:8px; padding:8px 12px; font-size:12px; color:#bdeedd; margin-bottom:12px }
+    code { background:#06121b; color:#7dd3fc; padding:1px 6px; border-radius:5px }
+    .sms { background:#06121b; border-radius:8px; padding:8px; font-size:13px }
+    .sms .m { border-bottom:1px solid #10202c; padding:6px 0 } .sms .to { color:#2dd4bf }
+    .leak { margin-top:10px; border-radius:8px; padding:9px 12px; font-size:13px; line-height:1.4; display:none }
+    .leak.si { background:#2a1414; border:1px solid #5a2020; color:#f8b4b4 }
+    .leak.no { background:#133026; border:1px solid #1f6e55; color:#bdeedd }
+    .pill { display:inline-block; font-size:11px; color:#bdeedd; background:#173a2f; border:1px solid #1f6e55; border-radius:999px; padding:1px 8px; margin-left:6px }
+    .hidden { display:none }
+    .back { display:inline-block; margin-top:8px; color:#7dd3fc; text-decoration:none; font-size:13px }
+    hr { border:0; border-top:1px solid #1f3a4d; margin:10px 0 }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="modo">Modo: <b id="modoTxt">...</b> <button class="sec" id="btnModo" style="padding:4px 8px">Cambiar</button></div>
+    <h1>Objetivo — Verificacion estilo Prove (OTP / IDOR)</h1>
+    <p class="sub">Sitio <strong>propio</strong> para practicar con R-Sec. Pasa su tráfico por tu proxy
+      <code>127.0.0.1:8080</code> y analízalo. Datos <strong>ficticios</strong>. Úsalo solo en lo tuyo o con permiso.</p>
+    <div class="aviso">Credenciales de prueba: teléfono <code>+1-305-555-1234</code> (o <code>305-555-1234</code>, siempre USA +1) · SSN (últimos 4) <code>6789</code>. El "SMS" aparece en la bandeja de la derecha.</div>
+
+    <div class="fila">
+      <div class="col">
+        <!-- 1) Identidad -->
+        <div class="card" id="c1">
+          <h3>1) Entrar y verificar identidad</h3>
+          <label for="phone">Teléfono</label>
+          <input id="phone" value="+1-305-555-1234" placeholder="305-555-1234">
+          <label for="ssn4">SSN (últimos 4)</label>
+          <input id="ssn4" value="6789" inputmode="numeric" maxlength="4" placeholder="6789">
+          <button id="b1">Verificar identidad</button>
+          <div class="msg" id="m1"></div>
+        </div>
+
+        <!-- 2) Prefill + pregunta de fuga -->
+        <div class="card hidden" id="c2">
+          <h3>2) Prefill <span class="pill" id="vnumPill"></span></h3>
+          <div id="prefill" class="msg"></div>
+          <div class="leak" id="leak"></div>
+          <button id="b2">Continuar</button>
+        </div>
+
+        <!-- 3) Enviar OTP + IDOR -->
+        <div class="card hidden" id="c3">
+          <h3>3) Enviar código (step-up)</h3>
+          <div id="stepup" class="msg"></div>
+          <p class="sub" style="font-size:12px;margin:6px 0 0">Pantalla de selección (radios MDC
+            <code>name="sendCodeTo"</code>): <a class="back" id="verHtml" href="/eapply/sendCode.action" target="_blank">ver /eapply/sendCode.action</a></p>
+          <label>Enviar a — <code>phone_number_id</code></label>
+          <select id="target"></select>
+          <button id="b3">Enviar código</button>
+          <button class="sec" id="b3r">Reenviar</button>
+          <hr>
+          <label>IDOR — número confirmado (auto-rellenado) · <code>applyVTO.pfInstantOTPEntered</code></label>
+          <input id="pfnum" type="tel" placeholder="(se rellena con tu número verificado)">
+          <p class="sub" style="font-size:11px;margin:4px 0 0">En <b>vulnerable</b> el sitio confía en este número (IDOR):
+            cámbialo o elige <code>ph_1</code> y el código se va ahí.</p>
+          <button id="b3b">Enviar al número confirmado (IDOR)</button>
+          <div class="msg" id="m3"></div>
+        </div>
+
+        <!-- 4) Verificar OTP -->
+        <div class="card hidden" id="c4">
+          <h3>4) Ingresar el código</h3>
+          <label for="code">Código</label>
+          <input id="code" placeholder="código">
+          <button id="b4">Verificar código</button>
+          <div class="msg" id="m4"></div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <h3>📱 Bandeja de SMS</h3>
+          <div class="sms" id="inbox">(sin mensajes)</div>
+          <button class="sec" id="btnClear" style="padding:4px 8px">Limpiar</button>
+        </div>
+        <div class="card">
+          <h3>Probar con R-Sec</h3>
+          <p class="sub" style="font-size:12px">Pon el proxy del navegador en <code>127.0.0.1:8080</code>, navega este
+            flujo, y en <b>Tráfico</b> → clic derecho → <b>Repetidor</b>. En <code>POST /api/prove/enviar</code> cambia
+            <code>phone_number_id</code> a <code>ph_1</code> (tu número): en <b>vulnerable</b> el código llega a TI; en
+            <b>seguro</b> se rechaza.</p>
+          <a class="back" href="/">← Volver al inicio</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/prove.js"></script>
+</body>
+</html>

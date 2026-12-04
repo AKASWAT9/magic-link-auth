@@ -19,7 +19,8 @@ import {
 } from './auth.js';
 import { sendMagicLink } from './mailer.js';
 import { sendSms, SMS_IS_REAL, SMS_PROVIDER } from './sms.js';
-import { prefillFromPhone, PROVE_MODE } from './prove.js';
+import { prefillFromPhone, PROVE_MODE, CATALOG } from './prove.js';
+import { mountProveLab } from './prove-lab.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -177,6 +178,26 @@ function startPhoneSession(res, phone, displayName) {
     'INSERT INTO sessions (id, email, phone, display_name, expires_at, created_at) VALUES (?, NULL, ?, ?, ?, ?)'
   ).run(sid, phone, displayName || null, now + SESSION_TTL_MS, now);
   res.cookie('sid', sid, { ...cookieOpts, maxAge: SESSION_TTL_MS });
+}
+
+// --- Laboratorio: sembrar el catalogo ficticio en lab_accounts (una vez) ---
+// Asi siempre hay otras cuentas (ids 1..N) a las que "fugar" datos con el IDOR.
+function seedLabAccounts() {
+  const n = db.prepare('SELECT COUNT(*) AS c FROM lab_accounts WHERE seeded = 1').get().c;
+  if (n > 0) return;
+  const now = Date.now();
+  const ins = db.prepare(
+    `INSERT INTO lab_accounts (phone, full_name, dob, address, ssn_last4, seeded, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`
+  );
+  for (const u of CATALOG) ins.run(u.phone, u.fullName, u.dob, u.address, u.ssnLast4, now);
+}
+seedLabAccounts();
+
+// Guarda un SMS en la Bandeja de la demo.
+function recordInbox(phone, body) {
+  db.prepare('INSERT INTO sms_inbox (phone, body, created_at) VALUES (?, ?, ?)')
+    .run(phone, body, Date.now());
 }
 
 // =========================================================
@@ -425,6 +446,130 @@ app.post('/onboarding/create', async (req, res) => {
 
   return res.json({ ok: true, redirect: '/dashboard' });
 });
+
+// =========================================================
+// 3d) LABORATORIO DE SEGURIDAD (demo IDOR)  —  SOLO datos ficticios
+//     Flujo: 1 Verificar -> 2 Prefill -> 3 Enviar -> 4 IDOR -> 5 Resistencia
+//     IMPORTANTE: el IDOR lee SOLO de lab_accounts (aislado de users/sessions).
+// =========================================================
+app.get('/lab', (req, res) => res.sendFile(path.join(__dirname, 'public', 'lab.html')));
+
+// Paso 1 — Verificar posesion del telefono (OTP). El telefono puede ser cualquiera.
+app.post('/lab/verify/request', smsRequestLimiter, async (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  if (!phone) return res.status(400).json({ ok: false, error: 'Numero no valido.' });
+
+  const { code, throttled } = issueOtp(phone, 'lab');
+  if (throttled) return res.json({ ok: true, message: 'Codigo ya enviado hace un momento.', demo: SMS_DEMO_REVEAL });
+
+  const body = `Tu codigo de verificacion es ${code} (caduca en 5 min).`;
+  recordInbox(phone, body);
+  try { await sendSms(phone, body); } catch (e) { console.error('SMS lab:', e.message); }
+
+  return res.json({ ok: true, demo: SMS_DEMO_REVEAL, ...(SMS_DEMO_REVEAL ? { code } : {}) });
+});
+
+app.post('/lab/verify/check', smsVerifyLimiter, (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  const code = String(req.body.code || '').trim();
+  if (!phone || !/^\d{6}$/.test(code)) return res.status(400).json({ ok: false, error: 'Codigo no valido.' });
+  if (!checkOtp(phone, code, 'lab')) return res.status(400).json({ ok: false, error: 'Codigo incorrecto o caducado.' });
+
+  res.cookie('labver', phone, { ...cookieOpts, maxAge: ONB_TTL_MS });
+  return res.json({ ok: true });
+});
+
+// Paso 2 — Prefill: la identidad la decide el SSN (ultimos 4).
+app.post('/lab/prefill', async (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  const ssnLast4 = String(req.body.ssnLast4 || '').replace(/\D/g, '');
+  if (req.signedCookies.labver !== phone) {
+    return res.status(400).json({ ok: false, error: 'Verifica el telefono primero (paso 1).' });
+  }
+  if (ssnLast4.length !== 4) {
+    return res.status(400).json({ ok: false, error: 'Introduce los 4 digitos del SSN.' });
+  }
+  try {
+    const prefill = await prefillFromPhone(phone, { consent: true, ssnLast4 });
+    return res.json({ ok: true, prefill });
+  } catch (e) {
+    return res.status(503).json({ ok: false, error: e.message });
+  }
+});
+
+// Paso 3 — Enviar: crea la cuenta (recurso con id secuencial) y confirma por SMS.
+app.post('/lab/create', async (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  const ssnLast4 = String(req.body.ssnLast4 || '').replace(/\D/g, '');
+  if (req.signedCookies.labver !== phone) {
+    return res.status(400).json({ ok: false, error: 'Verifica el telefono primero (paso 1).' });
+  }
+  let prefill;
+  try {
+    prefill = await prefillFromPhone(phone, { consent: true, ssnLast4 });
+  } catch (e) {
+    return res.status(503).json({ ok: false, error: e.message });
+  }
+
+  const info = db.prepare(
+    `INSERT INTO lab_accounts (phone, full_name, dob, address, ssn_last4, seeded, created_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?)`
+  ).run(phone, prefill.fullName, prefill.dob, prefill.address, prefill.ssnLast4, Date.now());
+
+  const id = info.lastInsertRowid;
+  res.cookie('labsid', String(id), { ...cookieOpts, maxAge: ONB_TTL_MS });
+  recordInbox(phone, `Tu cuenta #${id} se ha creado a nombre de ${prefill.fullName}.`);
+
+  return res.json({ ok: true, id, account: { id, fullName: prefill.fullName } });
+});
+
+// Lista de cuentas existentes (solo id + nombre) para hacer tangible el IDOR.
+app.get('/lab/accounts', (req, res) => {
+  const rows = db.prepare('SELECT id, full_name FROM lab_accounts ORDER BY id').all();
+  res.json({ ok: true, accounts: rows, mine: Number(req.signedCookies.labsid || 0) });
+});
+
+// Paso 4/5 — IDOR y su RESISTENCIA.
+//   ?safe=1  -> modo resistente: solo puedes leer TU cuenta (403 en las demas).
+//   ?safe=0  -> vulnerable: devuelve CUALQUIER cuenta por id (el fallo IDOR).
+app.get('/lab/account/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const safe = req.query.safe === '1';
+  const myId = Number(req.signedCookies.labsid || 0);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'id no valido.' });
+
+  if (safe && id !== myId) {
+    // Control de autorizacion: el recurso no pertenece a tu sesion.
+    return res.status(403).json({
+      ok: false, blocked: true, safe: true,
+      error: '403 Prohibido: ese registro no te pertenece.',
+    });
+  }
+
+  const row = db.prepare('SELECT * FROM lab_accounts WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ ok: false, error: 'No existe esa cuenta.' });
+
+  return res.json({
+    ok: true, safe, mine: id === myId,
+    account: {
+      id: row.id, fullName: row.full_name, dob: row.dob,
+      address: row.address, ssnLast4: row.ssn_last4, phone: row.phone,
+    },
+  });
+});
+
+// Bandeja: ultimos SMS de la demo (mas nuevos primero).
+app.get('/lab/inbox', (req, res) => {
+  const rows = db.prepare('SELECT phone, body, created_at FROM sms_inbox ORDER BY id DESC LIMIT 25').all();
+  res.json({ ok: true, messages: rows });
+});
+
+// =========================================================
+// 3e) OBJETIVO "estilo Prove" para practicar con R-Sec (mismo contrato que
+//     mi-sitio/sitio.js, servido en Render). Ver prove-lab.js.
+// =========================================================
+app.get('/prove', (req, res) => res.sendFile(path.join(__dirname, 'public', 'prove.html')));
+mountProveLab(app, sendSms);
 
 // =========================================================
 // 4) Cerrar sesion

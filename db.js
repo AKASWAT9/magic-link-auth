@@ -52,6 +52,29 @@ db.exec(`
     created_at  INTEGER NOT NULL
   );
 
+  -- === LABORATORIO DE SEGURIDAD (demo IDOR) ===
+  -- Tabla AISLADA: solo datos ficticios del lab. El endpoint IDOR solo lee de
+  -- aqui, nunca de users/sessions reales. El id autoincremental (secuencial) es
+  -- justo lo que hace "adivinable" un IDOR, para poder ensenarlo.
+  CREATE TABLE IF NOT EXISTS lab_accounts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone       TEXT,
+    full_name   TEXT,
+    dob         TEXT,
+    address     TEXT,
+    ssn_last4   TEXT,
+    seeded      INTEGER NOT NULL DEFAULT 0,  -- 1 = sembrado del catalogo
+    created_at  INTEGER NOT NULL
+  );
+
+  -- "Bandeja": SMS de la demo que van llegando (se muestran en la UI del lab).
+  CREATE TABLE IF NOT EXISTS sms_inbox (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone       TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+
   -- Sesiones. Una sesion puede ser por email (magic link) o por telefono (SMS).
   CREATE TABLE IF NOT EXISTS sessions (
     id            TEXT PRIMARY KEY,       -- id de sesion (aleatorio)

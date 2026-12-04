@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Laboratorio de identidad · IDOR (demo)</title>
+  <style>
+    :root { color-scheme: dark }
+    * { box-sizing: border-box }
+    body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6; margin:0; padding:24px }
+    a { color:#6ea8fe }
+    .wrap { max-width:1040px; margin:0 auto }
+    header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:6px }
+    .title { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700 }
+    .title .dot { width:22px; height:22px; border-radius:7px; background:linear-gradient(135deg,#3b6fe0,#8a5cf6) }
+    .demo-badge { padding:4px 10px; border-radius:999px; background:#3a2a08; color:#f0b43c;
+                  border:1px solid #6b4e16; font-size:11px; font-weight:700 }
+    .lead { color:#9aa4b2; margin:0 0 18px; font-size:14px; line-height:1.5 }
+    .grid { display:grid; grid-template-columns:1fr 320px; gap:18px; align-items:start }
+    @media (max-width:820px){ .grid{ grid-template-columns:1fr } }
+
+    .step { background:#141925; border:1px solid #232a3b; border-radius:14px; padding:18px 18px; margin-bottom:14px }
+    .step h2 { font-size:15px; margin:0 0 4px; display:flex; align-items:center; gap:10px }
+    .num { flex:0 0 auto; width:24px; height:24px; border-radius:50%; background:#1d2433; border:1px solid #2a3245;
+           display:grid; place-items:center; font-size:13px; color:#8fb0ff; font-weight:700 }
+    .step .hint { color:#8390a2; font-size:13px; margin:2px 0 12px; line-height:1.45 }
+    .step.locked { opacity:.5; pointer-events:none }
+    .done .num { background:#15351f; border-color:#2c7a4b; color:#49d17f }
+
+    label { display:block; font-size:12px; color:#9aa4b2; margin:10px 0 5px }
+    input[type=tel], input[type=text], input[type=number] {
+      width:100%; padding:11px 13px; border-radius:10px; border:1px solid #2a3245;
+      background:#0f1420; color:#e6e6e6; font-size:15px }
+    input.otp { letter-spacing:7px; text-align:center; font-size:20px }
+    .rowf { display:flex; gap:10px; flex-wrap:wrap }
+    .rowf > * { flex:1; min-width:120px }
+    button { margin-top:12px; padding:11px 14px; border:0; border-radius:10px; background:#3b6fe0;
+             color:#fff; font-size:14px; font-weight:600; cursor:pointer }
+    button:hover { background:#3463cf }
+    button.ghost { background:#1d2433; border:1px solid #2a3245; color:#cdd6e6 }
+    button.danger { background:#7a2330 } button.danger:hover { background:#8f2a39 }
+
+    .badge-ok { display:none; margin-top:10px; color:#49d17f; font-size:13px; font-weight:600 }
+    .msg { margin-top:10px; padding:9px 12px; border-radius:9px; display:none; font-size:13px; line-height:1.4 }
+    .msg.err { background:#2a1414; border:1px solid #5a2020; color:#f08a8a }
+    .msg.okm { background:#13251a; border:1px solid #1f5137; color:#49d17f }
+    .hintbox { margin-top:10px; padding:9px 12px; border-radius:9px; display:none;
+               background:#1a1608; border:1px solid #4a3a12; color:#f0b43c; font-size:13px; line-height:1.4 }
+
+    .ident { border:1px solid #232a3b; border-radius:12px; overflow:hidden; margin-top:12px }
+    .ident .f { display:flex; align-items:center; gap:11px; padding:11px 13px; border-bottom:1px solid #1b2230 }
+    .ident .f:last-child { border-bottom:0 }
+    .chk { flex:0 0 auto; width:20px; height:20px; border-radius:50%; background:#15351f; border:1px solid #2c7a4b;
+           color:#49d17f; display:grid; place-items:center; font-size:12px }
+    .ident .k { font-size:11px; color:#8390a2 } .ident .v { font-size:14px; font-weight:600 }
+
+    .targets { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+    .chip { padding:5px 9px; border-radius:8px; border:1px solid #2a3245; background:#0f1420; color:#cdd6e6;
+            font-size:12px; cursor:pointer } .chip:hover { border-color:#3b6fe0 }
+    .chip.mine { border-color:#2c7a4b; color:#49d17f }
+
+    .leak { margin-top:12px; border:1px solid #5a2020; border-radius:12px; overflow:hidden; display:none }
+    .leak.safe { border-color:#2c7a4b }
+    .leak .lh { padding:8px 13px; font-size:12px; font-weight:700; background:#2a1414; color:#f08a8a }
+    .leak.safe .lh { background:#13251a; color:#49d17f }
+    .leak .f { display:flex; justify-content:space-between; gap:12px; padding:9px 13px; border-top:1px solid #1b2230; font-size:13px }
+    .leak .f span { color:#8390a2 } .leak .f b { text-align:right }
+
+    .switch { display:flex; align-items:center; gap:12px; margin-top:6px }
+    .switch input { width:0; height:0; opacity:0; position:absolute }
+    .track { width:46px; height:26px; border-radius:999px; background:#3a1b22; position:relative; transition:.2s; cursor:pointer; flex:0 0 auto }
+    .track::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:.2s }
+    .switch input:checked + .track { background:#15351f }
+    .switch input:checked + .track::after { left:23px }
+    .mode { margin-top:10px; font-size:13px } .mode b.ins{color:#f08a8a} .mode b.seg{color:#49d17f}
+
+    /* Bandeja */
+    .bandeja { background:#141925; border:1px solid #232a3b; border-radius:14px; padding:14px; position:sticky; top:16px }
+    .bandeja h3 { margin:0 0 4px; font-size:14px; display:flex; align-items:center; gap:8px }
+    .bandeja .sub { color:#8390a2; font-size:12px; margin:0 0 12px }
+    .sms { background:#0f1420; border:1px solid #1f2634; border-radius:10px; padding:9px 11px; margin-bottom:9px; animation:fade .3s ease }
+    @keyframes fade { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
+    .sms .to { font-size:11px; color:#8390a2 } .sms .bd { font-size:13px; margin-top:2px; line-height:1.4 }
+    .sms .code { color:#8fb0ff; font-weight:700 }
+    .empty { color:#5b6678; font-size:13px; text-align:center; padding:16px 0 }
+    .foot { margin-top:16px; color:#5b6678; font-size:12px }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title"><span class="dot"></span> Laboratorio de identidad</div>
+      <span class="demo-badge">DEMO · laboratorio · datos ficticios</span>
+    </header>
+    <p class="lead">Sigue los pasos de arriba a abajo. Verificas un telefono (posesion por SMS),
+      autocompletas una identidad con los <strong>4 ultimos del SSN</strong>, creas la cuenta y
+      pruebas el fallo <strong>IDOR</strong> y su defensa. La <strong>Bandeja</strong> (derecha)
+      muestra los SMS que llegan. Todo es ficticio.</p>
+
+    <div class="grid">
+      <main>
+        <!-- 1 Verificar -->
+        <section class="step" id="s1">
+          <h2><span class="num">1</span> Verificar identidad (posesion del telefono)</h2>
+          <p class="hint">El telefono puede ser cualquiera: solo prueba que recibes el SMS. El codigo llega a la Bandeja.</p>
+          <label for="phone">Telefono</label>
+          <input id="phone" type="tel" placeholder="+1-305-555-1234" autocomplete="tel">
+          <button id="send-code">Enviar codigo</button>
+          <div id="otp-wrap" style="display:none">
+            <label for="code">Codigo (6 digitos)</label>
+            <div class="rowf">
+              <input id="code" class="otp" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
+              <button id="check-code" style="flex:0 0 auto">Verificar</button>
+            </div>
+          </div>
+          <div class="badge-ok" id="ok1">✓ Telefono verificado</div>
+          <div class="msg err" id="err1"></div>
+        </section>
+
+        <!-- 2 Prefill -->
+        <section class="step locked" id="s2">
+          <h2><span class="num">2</span> Prefill (autocompletar identidad)</h2>
+          <p class="hint">Los <strong>4 ultimos del SSN</strong> deciden que identidad se autocompleta (como en Prove).</p>
+          <label for="ssn4">SSN (ultimos 4)</label>
+          <div class="rowf">
+            <input id="ssn4" type="text" inputmode="numeric" maxlength="4" placeholder="1234">
+            <button id="do-prefill" style="flex:0 0 auto">Autocompletar</button>
+          </div>
+          <div class="ident" id="ident" style="display:none"></div>
+          <div class="msg err" id="err2"></div>
+        </section>
+
+        <!-- 3 Enviar -->
+        <section class="step locked" id="s3">
+          <h2><span class="num">3</span> Enviar (crear la cuenta)</h2>
+          <p class="hint">Se crea un recurso con un <strong>id secuencial</strong> y llega un SMS de confirmacion.</p>
+          <button id="do-create">Crear / enviar cuenta</button>
+          <div class="msg okm" id="ok3"></div>
+          <div class="msg err" id="err3"></div>
+        </section>
+
+        <!-- 4 IDOR -->
+        <section class="step locked" id="s4">
+          <h2><span class="num">4</span> IDOR — el fallo</h2>
+          <p class="hint">Consulta una cuenta por su <strong>id</strong>. Si el servidor no comprueba de quien es,
+            puedes leer la de <strong>otra persona</strong> (su SSN incluido) solo cambiando el numero. Prueba otros ids:</p>
+          <div class="targets" id="targets"></div>
+          <label for="qid">id a consultar</label>
+          <div class="rowf">
+            <input id="qid" type="number" min="1" placeholder="1">
+            <button id="do-query" style="flex:0 0 auto">Consultar</button>
+          </div>
+          <div class="mode" id="mode">Modo actual: <b class="ins">INSEGURO</b> (sin control de autorizacion)</div>
+          <div class="leak" id="leak"></div>
+        </section>
+
+        <!-- 5 Resistencia -->
+        <section class="step locked" id="s5">
+          <h2><span class="num">5</span> Resistencia — la defensa</h2>
+          <p class="hint">Activa el <strong>modo seguro</strong>: el servidor comprueba que el id es TUYO y responde
+            <strong>403</strong> para los demas. Vuelve al paso 4 y consulta otro id: ahora queda bloqueado.</p>
+          <label class="switch">
+            <input type="checkbox" id="safe-toggle">
+            <span class="track"></span>
+            <span id="safe-label">Modo seguro: desactivado</span>
+          </label>
+        </section>
+      </main>
+
+      <!-- Bandeja -->
+      <aside>
+        <div class="bandeja">
+          <h3>📨 Bandeja (SMS)</h3>
+          <p class="sub">SMS de la demo que van llegando.</p>
+          <div id="inbox"><div class="empty">Sin mensajes todavia.</div></div>
+        </div>
+        <p class="foot"><a href="/">← Volver al inicio</a></p>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/lab.js"></script>
+</body>
+</html>
