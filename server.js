@@ -232,11 +232,6 @@ function dashboard(email) {
      <button id="logout" style="margin-top:12px;padding:10px 16px;border-radius:10px;
        border:1px solid #232a3b;background:#1d2433;color:#e6e6e6;cursor:pointer">
        Cerrar sesion</button>
-     <script>
-       document.getElementById('logout').onclick = async () => {
-         await fetch('/auth/logout', { method:'POST' });
-         location.href = '/';
-       };
-     </script>`
+     <script src="/dashboard.js"></script>`
   );
 }

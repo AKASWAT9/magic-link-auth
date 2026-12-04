@@ -37,23 +37,7 @@
     <div id="msg" class="msg"></div>
   </div>
 
-  <script>
-    const form = document.getElementById('form');
-    const msg = document.getElementById('msg');
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = document.getElementById('email').value;
-      const r = await fetch('/auth/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
-      });
-      const data = await r.json();
-      msg.textContent = data.message || 'Si el email es valido, te enviamos un enlace.';
-      msg.style.display = 'block';
-      form.reset();
-    });
-  </script>
+  <!-- Script externo (mismo origen) para cumplir la CSP de helmet -->
+  <script src="/app.js"></script>
 </body>
 </html>
