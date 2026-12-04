@@ -57,9 +57,23 @@ cópialo, pégalo en el navegador y entrarás al panel. Así puedes probar todo 
 
 ## Activar el envío de email de verdad
 
-Rellena en `.env` los datos SMTP de tu proveedor. Opciones gratis/fáciles para empezar:
-**Brevo (Sendinblue)**, **Mailgun**, **Resend (SMTP)** o incluso Gmail con una
-*contraseña de aplicación*. Ejemplo con Brevo:
+El sistema soporta dos vías (ver `mailer.js`):
+
+### A) API HTTP de Brevo — recomendado en producción (Render, Railway, etc.)
+
+**Importante:** Render y la mayoría de PaaS **bloquean los puertos SMTP salientes**
+(587/465), así que el SMTP se queda colgado. Por eso en producción se usa la **API
+HTTP de Brevo** (puerto 443). Solo necesitas una variable:
+
+```
+BREVO_API_KEY=xkeysib-...   # Brevo -> SMTP & API -> API keys (permiso: Transactional email)
+MAIL_FROM=tu-remitente-verificado@dominio.com
+```
+
+El remitente (`MAIL_FROM`) debe estar **verificado** en Brevo (Senders, Domains & IPs).
+Si `BREVO_API_KEY` está presente, se usa esta vía y se ignora el SMTP.
+
+### B) SMTP — para desarrollo local u hosts que no bloqueen SMTP
 
 ```
 SMTP_HOST=smtp-relay.brevo.com
@@ -67,10 +81,10 @@ SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=tu_usuario_smtp
 SMTP_PASS=tu_clave_smtp
-MAIL_FROM=no-reply@tudominio.com
+MAIL_FROM=tu-remitente-verificado@dominio.com
 ```
 
-Reinicia (`npm start`) y ahora el enlace llega al correo en vez de a la consola.
+Si no hay ni `BREVO_API_KEY` ni `SMTP_HOST`, el enlace se imprime en la consola (modo dev).
 
 ---
 
