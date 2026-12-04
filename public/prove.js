@@ -64,9 +64,9 @@ async function pintarCombos() {
   });
   const tw = $('combosTwilio');
   if (r.telReal) {
-    tw.textContent = '📲 Twilio activo: usa tel ' + r.telReal + ' con CUALQUIER SSN4 — llega SMS real y validas el código verdadero.';
+    tw.textContent = '📲 Modo REAL: elige cualquier demo (ese prefill) y el SMS llega a ' + r.telReal + '. Usa paso 2 = Instant OTP o método "código".';
   } else {
-    tw.textContent = 'Twilio: sin número real configurado (R-Sec o /api/config {telReal} lo activa).';
+    tw.textContent = 'Modo REAL sin número: pon tu número verificado con el botón "nº real" de la barra.';
   }
 }
 $('btnCombos').onclick = () => {
@@ -76,35 +76,53 @@ $('btnCombos').onclick = () => {
 };
 $('combosClose').onclick = () => $('combosBox').classList.add('hidden');
 
-// ---------- SMS: demo <-> real (Twilio) ----------
-async function pintarSms() {
+// ---------- envío: DEMO <-> REAL (Twilio) ----------
+// DEMO = nada sale; el código se ve en pantalla / respuesta (práctica + R-Sec).
+// REAL = eliges un demo por sus 4 (ese prefill), pero el OTP llega como SMS REAL
+//        a tu número verificado, sea cual sea el demo elegido.
+async function pintarEnvio() {
   const c = await api('/api/config');
-  const b = $('smsTxt');
-  if (!c.twilio) { b.textContent = 'demo (Twilio no conectado)'; return; }
-  b.textContent = c.telReal
-    ? 'REAL a ' + c.telReal + (c.smsPlantilla ? ' · ' + c.smsPlantilla : '')
-    : 'Twilio listo (sin nº → demo)';
-}
-$('btnSms').onclick = async () => {
-  const c = await api('/api/config');
-  if (!c.twilio) {
-    alert('Twilio no está conectado en el servidor.\n\nPara enviar SMS reales, configura TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN y TWILIO_FROM en Render (Environment). Sin eso, todo es demo (el código sale en pantalla / en la respuesta).');
-    return;
-  }
-  if (c.telReal) {
-    // Ya hay número real: se puede EDITAR (si verificaste otro) o vaciar para DEMO.
-    const num = prompt('Número VERIFICADO en Twilio para SMS real.\nEdítalo si verificaste otro número. Déjalo VACÍO para volver a DEMO:', c.telReal);
-    if (num === null) return; // cancelar: sin cambios
-    const v = num.trim();
-    if (v) { await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' }); alert('SMS real activado para ' + v + '.'); }
-    else { await api('/api/config', { telReal: '', smsPlantilla: '' }); alert('Vuelto a DEMO (sin número real).'); }
+  const b = $('envioTxt');
+  if (c.envio === 'real') {
+    b.textContent = 'REAL → ' + (c.telReal || 'sin nº') + (c.smsPlantilla ? ' · ' + c.smsPlantilla : '');
+    b.style.color = '#b00';
   } else {
-    const num = prompt('Tu número VERIFICADO en Twilio (en trial solo entrega a números verificados), formato +1XXXXXXXXXX:');
-    if (num === null) return;
-    const v = num.trim();
-    if (v) { await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' }); alert('SMS real activado para ' + v + '.\nUsa ESE número en el formulario; las identidades ficticias siguen en demo.'); }
+    b.textContent = 'demo (código en pantalla)';
+    b.style.color = '';
   }
-  pintarSms();
+}
+$('btnEnvio').onclick = async () => {
+  const c = await api('/api/config');
+  if (c.envio === 'real') {
+    await api('/api/config', { envio: 'demo' });
+    alert('Modo DEMO: no sale ningún SMS. El código aparece en pantalla / en la respuesta (para practicar y para R-Sec).');
+  } else {
+    if (!c.twilio) {
+      alert('No puedo pasar a REAL: Twilio no está conectado en el servidor.\n\nConfigura TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN y TWILIO_FROM en Render (Environment). Mientras tanto, todo es demo.');
+      return;
+    }
+    if (!c.telReal) {
+      const num = prompt('Modo REAL necesita tu número VERIFICADO en Twilio (en trial solo entrega a números verificados), formato +1XXXXXXXXXX:');
+      if (num === null) return;
+      const v = num.trim();
+      if (!v) return;
+      await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' });
+    }
+    await api('/api/config', { envio: 'real' });
+    alert('Modo REAL activado.\n\n• Elige un demo (botón "combos demo") → se carga ESE prefill.\n• El SMS llegará a TU número verificado, sea cual sea el demo.\n• Usa paso 2 = Instant OTP o método "código" (el flujo "link" no manda SMS).\n\nNota: en el plan trial de Twilio el SMS lleva el texto fijo de la plantilla (sms_2fa), NO estos dígitos; el código usable sigue saliendo en pantalla. Para un SMS con el código real hace falta plan de pago.');
+  }
+  pintarEnvio();
+};
+// Editar / ver el número verificado sin cambiar de modo.
+$('btnTel').onclick = async () => {
+  const c = await api('/api/config');
+  if (!c.twilio) { alert('Twilio no está conectado en el servidor.'); return; }
+  const num = prompt('Número VERIFICADO en Twilio para el SMS real (formato +1XXXXXXXXXX).\nEdítalo si verificaste otro número. Déjalo VACÍO para quitarlo:', c.telReal || '');
+  if (num === null) return;
+  const v = num.trim();
+  if (v) { await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' }); alert('Número verificado: ' + v); }
+  else { await api('/api/config', { telReal: '', envio: 'demo' }); alert('Número quitado. Vuelto a DEMO.'); }
+  pintarEnvio();
 };
 
 // ---------- 1) START ----------
@@ -246,5 +264,5 @@ $('b-verify').onclick = async () => {
 $('restart').onclick = (e) => { e.preventDefault(); location.reload(); };
 
 pintarModo();
-pintarSms();
+pintarEnvio();
 screen('sc-start'); step('start');

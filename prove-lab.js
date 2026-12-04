@@ -54,6 +54,10 @@ const TWILIO_IDENT = 0; // que prefill usar en modo Twilio (indice de IDENTIDADE
 // Plantilla SMS predefinida para cuentas TRIAL de Twilio (p.ej. 'sms_2fa'). Si esta
 // vacia, se envia el texto normal (cuentas de pago). Solo afecta al envio real.
 let SMS_PLANTILLA = process.env.MISITIO_SMS_PLANTILLA || '';
+// Modo de envio del OTP: 'demo' (no sale nada; el codigo se ve en pantalla / respuesta)
+// | 'real' (SMS de verdad por Twilio al numero verificado TEL_REAL, sea cual sea la
+// identidad demo elegida; el prefill lo decide el SSN4 del demo).
+let ENVIO = (process.env.MISITIO_ENVIO === 'real') ? 'real' : 'demo';
 
 // Numeros OFRECIDOS en el step-up (los "viejos", comunes a todas las identidades).
 const NUM = {
@@ -128,23 +132,26 @@ function construirPrefill(ident) {
 
 // Registra el SMS en la bandeja y, si hay proveedor real (Twilio via sms.js), lo envia.
 function hacerEnviarSMS(sendSms) {
-  return (numero, codigo) => {
+  return (numeroDemo, codigo) => {
+    // ENVIO manda el enrutado:
+    //  - 'real': el OTP se envia DE VERDAD por Twilio al numero verificado (TEL_REAL),
+    //    sea cual sea la identidad demo elegida. El SSN4 del demo solo decide el prefill;
+    //    el mensaje siempre llega al numero verificado.
+    //  - 'demo': no sale nada; el codigo se ve en pantalla / respuesta (modo laboratorio).
+    // (En trial de Twilio el contenido del SMS es la plantilla fija, no estos digitos.)
+    const real = ENVIO === 'real' && SMS_IS_REAL && !!TEL_REAL;
+    const destino = real ? TEL_REAL : numeroDemo;
     const texto = 'Tu codigo de verificacion es: ' + codigo;
-    INBOX.unshift({ a: numero, texto, ts: new Date().toLocaleTimeString() });
+    INBOX.unshift({ a: destino, texto, ts: new Date().toLocaleTimeString() });
     if (INBOX.length > 20) INBOX.pop();
-    const a4 = soloDig(numero).slice(-4);
-    // SMS real SOLO al numero verificado (TEL_REAL). En trial, Twilio rechaza los
-    // numeros no verificados; por eso las identidades ficticias se quedan en modo
-    // DEMO (codigo visible en la bandeja y en la respuesta vulnerable). Asi conviven
-    // el numero verificado (SMS real) y los ficticios (demo) a la vez.
-    const esReal = !!(TEL_REAL && mismoTel(numero, TEL_REAL));
-    if (!esReal) {
+    const a4 = soloDig(destino).slice(-4);
+    if (!real) {
       SMS_ESTADO = { intento: false, ok: null, error: null, ts: new Date().toISOString(), a4, demo: true };
       return;
     }
     SMS_ESTADO = { intento: true, ok: null, error: null, ts: new Date().toISOString(), a4 };
     try {
-      Promise.resolve(sendSms(numero, texto, { template: SMS_PLANTILLA }))
+      Promise.resolve(sendSms(destino, texto, { template: SMS_PLANTILLA }))
         .then(() => { SMS_ESTADO = { intento: true, ok: true, error: null, ts: new Date().toISOString(), a4 }; })
         .catch((e) => { SMS_ESTADO = { intento: true, ok: false, error: String(e && e.message || e).slice(0, 500), ts: new Date().toISOString(), a4 }; });
     } catch (e) {
@@ -168,7 +175,7 @@ export function mountProveLab(app, sendSms) {
   });
 
   // --- Config: metodo del step-up + largos ---
-  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL }));
+  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL, envio: ENVIO }));
   app.post('/api/config', (req, res) => {
     const b = req.body || {};
     if (b.metodo === 'link' || b.metodo === 'codigo' || b.metodo === 'instant') METODO = b.metodo;
@@ -176,7 +183,8 @@ export function mountProveLab(app, sendSms) {
     if (b.verifLargo != null) VERIF_LARGO = normLargo(b.verifLargo, VERIF_LARGO);
     if (b.telReal != null) TEL_REAL = String(b.telReal || '').trim();
     if (b.smsPlantilla != null) SMS_PLANTILLA = String(b.smsPlantilla || '').trim();
-    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL });
+    if (b.envio === 'demo' || b.envio === 'real') ENVIO = b.envio;
+    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL, envio: ENVIO });
   });
 
   // --- Identidades de prueba (para que la UI muestre/elija las 5 combinaciones) ---
