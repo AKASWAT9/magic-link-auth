@@ -11,7 +11,8 @@ import { sendMagicLink } from './mailer.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
+// En Render existe RENDER_EXTERNAL_URL automaticamente; lo usamos si no hay BASE_URL.
+const BASE_URL = process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
 
 const TOKEN_TTL_MS = 15 * 60 * 1000;             // Propiedad 4: el enlace caduca en 15 min
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;  // La sesion dura 7 dias
