@@ -22,6 +22,8 @@
 //    POST /api/enviar-link         { ... }                     -> link (Instant Link Auth)
 //    GET  /eapply/instantLinkAuth.action?token=...             -> abre el link
 //    GET  /eapply/instantLinkAuthVerify.action                 -> polling NOTFOUND/SUCCESS
+//    POST /eapply/sendInstantOTP.action | /api/enviar-instant-otp  -> Instant OTP 4 dig
+//    GET/POST /eapply/verifyInstantOTP.action | /api/verificar-instant-otp -> SUCCESS+prefill
 //    GET/POST /api/modo   ·  GET/POST /api/config  ·  GET /api/inbox  ·  POST /api/inbox/limpiar
 // ============================================================================
 import crypto from 'node:crypto';
@@ -113,7 +115,7 @@ export function mountProveLab(app, sendSms) {
   app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO }));
   app.post('/api/config', (req, res) => {
     const b = req.body || {};
-    if (b.metodo === 'link' || b.metodo === 'codigo') METODO = b.metodo;
+    if (b.metodo === 'link' || b.metodo === 'codigo' || b.metodo === 'instant') METODO = b.metodo;
     if (b.otpLargo != null) OTP_LARGO = normLargo(b.otpLargo, OTP_LARGO);
     if (b.verifLargo != null) VERIF_LARGO = normLargo(b.verifLargo, VERIF_LARGO);
     res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO });
@@ -265,4 +267,61 @@ export function mountProveLab(app, sendSms) {
     if ((okLink || confiaCliente) && s && s.link) s.link.ok = true;
     res.set('Cache-Control', 'no-store').type('text/plain').send(JSON.stringify(salida));
   });
+
+  // ====== Paso 2 (VARIANTE): Instant OTP de 4 digitos (sendInstantOTP.action) ===
+  //  Pantalla "We just sent you a text / Verify your mobile". El sitio manda un
+  //  codigo de 4 digitos por SMS; el usuario lo escribe en applyVTO.pfInstantOTPEntered
+  //  y al validar -> SUCCESS + se entrega el prefill.
+  //  Fallos (vulnerable): el codigo de 4 digitos VIAJA en la respuesta; se acepta
+  //  el verificationCode=Green del cliente SIN el codigo (bypass); y NO hay limite
+  //  de intentos (4 digitos = 10,000 -> fuerza bruta). Seguro: sin fuga y bloquea.
+
+  // Envia el Instant OTP de 4 digitos. Alias realista + ruta de API.
+  function enviarInstantOtp(req, res) {
+    const s = getSes(req); if (!s) return res.status(401).json({ error: 'No autenticado.' });
+    const b = req.body || {};
+    const targetId = normId(b.phone_number_id) || normId(b.target) || '';
+    const codigo = genCodigo(4); // SIEMPRE 4 digitos en esta variante
+    if (MODO === 'seguro') {
+      s.instEnvios = (s.instEnvios || 0) + 1;
+      if (s.instEnvios > 5) return res.status(429).json({ ok: false, error: 'Demasiados reenvios. Espera.', bloqueado: true });
+      // Solo al numero propio verificado o a uno OFRECIDO (no confia en otro).
+      const a = (targetId && VIEJOS.indexOf(targetId) >= 0) ? NUM[targetId].val : NUM.phone_id_1.val;
+      enviarSMS(a, codigo); s.instantOtp = { codigo, a, intentos: 0 };
+      return res.json({ ok: true, enviado_a: a, nota: 'Codigo de 4 digitos enviado. NO viaja en la respuesta.' });
+    }
+    // VULNERABLE: destino puede ser el phone_number_id elegido (IDOR) y el codigo se filtra.
+    const a = (targetId && NUM[targetId]) ? NUM[targetId].val : NUM.phone_id_1.val;
+    enviarSMS(a, codigo); s.instantOtp = { codigo, a, intentos: 0 };
+    res.json({ ok: true, enviado_a: a, codigo, is_yours: a === NUM.phone_id_1.val, _fallo: 'VULNERABLE: OTP de 4 digitos filtrado en la respuesta.' });
+  }
+  app.post('/eapply/sendInstantOTP.action', enviarInstantOtp);
+  app.post('/api/enviar-instant-otp', enviarInstantOtp);
+
+  // Verifica el Instant OTP (applyVTO.pfInstantOTPEntered) -> SUCCESS/Green + prefill.
+  function verificarInstantOtp(req, res) {
+    const s = getSes(req); if (!s) return res.status(401).json({ error: 'No autenticado.' });
+    const b = Object.assign({}, req.query, req.body);
+    const code = String(b['applyVTO.pfInstantOTPEntered'] || b.pfInstantOTPEntered || b.code || '').trim();
+    const greenCliente = String(b['applyVTO.applicantVO.verificationCode'] || b.verificationCode || '').trim().toLowerCase() === 'green';
+    if (MODO === 'seguro') {
+      if (!s.instantOtp) return res.status(400).json({ status: 'NOTFOUND', error: 'Primero pide el codigo.' });
+      if (typeof s.instantOtp.intentos !== 'number') s.instantOtp.intentos = 0;
+      if (s.instantOtp.intentos >= 5) return res.status(429).json({ status: 'NOTFOUND', error: 'Demasiados intentos. Bloqueado.', bloqueado: true });
+      if (code !== s.instantOtp.codigo) { s.instantOtp.intentos++; return res.status(401).json({ status: 'NOTFOUND', error: 'Codigo incorrecto.' }); }
+      // Correcto -> SUCCESS + prefill (minimo/enmascarado en seguro).
+      return res.json({ status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill() });
+    }
+    // VULNERABLE: acepta el codigo correcto O el verificationCode=Green del cliente
+    // (bypass sin codigo). Nunca bloquea -> 4 digitos se pueden forzar.
+    const okCode = !!(s.instantOtp && code && code === s.instantOtp.codigo);
+    if (!okCode && !greenCliente) return res.json({ status: 'NOTFOUND' });
+    res.json({
+      status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill(),
+      _fallo: greenCliente && !okCode ? 'VULNERABLE: confie en verificationCode=Green del cliente (bypass sin el codigo).' : 'VULNERABLE: sin limite de intentos en el OTP de 4 digitos.'
+    });
+  }
+  app.post('/eapply/verifyInstantOTP.action', verificarInstantOtp);
+  app.get('/eapply/verifyInstantOTP.action', verificarInstantOtp);
+  app.post('/api/verificar-instant-otp', verificarInstantOtp);
 }

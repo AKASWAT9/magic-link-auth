@@ -6,7 +6,7 @@ function api(r, b) {
 }
 function text(r) { return fetch(r).then((x) => x.text()); }
 
-const SCREENS = ['sc-start', 'sc-phone', 'sc-apply', 'sc-options', 'sc-results'];
+const SCREENS = ['sc-start', 'sc-phone', 'sc-verify', 'sc-apply', 'sc-options', 'sc-results'];
 function screen(id) { SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== id)); }
 function step(name) {
   const order = ['start', 'apply', 'options', 'terms', 'results'];
@@ -27,6 +27,10 @@ function normPhone(raw) {
   return String(raw || '').trim();
 }
 const last4 = (p) => String(p || '').replace(/\D/g, '').slice(-4);
+function fmtUS(p) { const d = String(p || '').replace(/\D/g, '').slice(-10); return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : p; }
+
+// Estilo del paso 2: 'link' (Instant Link Auth) | 'instant' (OTP 4 dígitos en pantalla)
+let PASO2 = 'link';
 
 // ---------- modo (lab) ----------
 async function pintarModo() { const r = await api('/api/modo'); $('modoTxt').textContent = r.modo; }
@@ -34,6 +38,12 @@ $('btnModo').onclick = async () => {
   const r = await api('/api/modo');
   await api('/api/modo', { modo: r.modo === 'seguro' ? 'vulnerable' : 'seguro' });
   pintarModo();
+};
+$('btnPaso2').onclick = async () => {
+  PASO2 = PASO2 === 'instant' ? 'link' : 'instant';
+  $('paso2Txt').textContent = PASO2 === 'instant' ? 'Instant OTP (4 díg)' : 'link';
+  // Mantén el sitio en el mismo formato para el panel de R-Sec.
+  try { await api('/api/config', { metodo: PASO2 === 'instant' ? 'instant' : 'link' }); } catch (e) { /* demo */ }
 };
 
 // ---------- 1) START ----------
@@ -50,12 +60,42 @@ $('b-continue').onclick = async () => {
   }
   S.verification_id = r.verification_id || '';
   S.prefill = r.prefill || {};
+  if (PASO2 === 'instant') {
+    // Variante: manda un código de 4 dígitos (sendInstantOTP.action) y muestra
+    // la pantalla "Verify your mobile".
+    const io = await api('/eapply/sendInstantOTP.action', { 'applyVTO.applicantVO.payfonePrefillFlg': 'YES' });
+    $('vend').textContent = fmtUS(phone);
+    const dm = $('iotpdemo');
+    dm.style.display = io.codigo ? 'block' : 'none';
+    dm.innerHTML = io.codigo ? '<b>(demo)</b> Código enviado a ' + io.enviado_a + ' — en vulnerable viaja en la respuesta: <b>' + io.codigo + '</b>' : '';
+    screen('sc-verify'); step('start');
+    return;
+  }
   // Envía el link (Instant Link Auth) al número propio verificado.
   const lk = await api('/api/enviar-link', { phone_number_id: 'ph_1' });
   S.token = lk.token || '';
   $('end4').textContent = last4(phone);
   screen('sc-phone'); step('start');
   startPoll();
+};
+
+// ---------- 2b) VERIFY YOUR MOBILE (Instant OTP 4 dígitos) ----------
+$('b-verifynow').onclick = async () => {
+  $('err-verify').style.display = 'none';
+  const code = $('iotp').value.trim();
+  if (!/^\d{4}$/.test(code)) { $('err-verify').textContent = 'Enter the 4-digit code.'; $('err-verify').style.display = 'block'; return; }
+  const r = await api('/eapply/verifyInstantOTP.action', { 'applyVTO.pfInstantOTPEntered': code, 'applyVTO.applicantVO.payfonePrefillFlg': 'YES' });
+  if (!r || r.status !== 'SUCCESS') { $('err-verify').textContent = 'Oops, looks like the code entered was incorrect. Please try again'; $('err-verify').style.display = 'block'; return; }
+  if (r.prefill) S.prefill = r.prefill; // el prefill se entrega en SUCCESS
+  renderConfirm();
+  screen('sc-apply'); step('apply');
+};
+$('iresend').onclick = async (e) => {
+  e.preventDefault();
+  const io = await api('/eapply/sendInstantOTP.action', { 'applyVTO.applicantVO.payfonePrefillFlg': 'YES' });
+  const dm = $('iotpdemo');
+  dm.style.display = io.codigo ? 'block' : 'none';
+  dm.innerHTML = io.codigo ? '<b>(demo)</b> Nuevo código a ' + io.enviado_a + ': <b>' + io.codigo + '</b>' : '';
 };
 
 // ---------- 2) CHECK YOUR PHONE (link + polling) ----------

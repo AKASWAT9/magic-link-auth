@@ -109,6 +109,19 @@
       </div>
     </section>
 
+    <!-- SCREEN 2b: VERIFY YOUR MOBILE (Instant OTP 4 dígitos) -->
+    <section id="sc-verify" class="hidden center">
+      <p class="lede center" style="color:#30506b;margin-bottom:0">We just sent you a text</p>
+      <div class="shield" style="background:#eef2f5">&#128241;</div>
+      <h2 class="center" style="margin-top:0">Verify your mobile</h2>
+      <p class="lede center">Please enter the code we just sent to<br><b id="vend">----</b></p>
+      <div class="field" style="margin-top:4px"><input id="iotp" inputmode="numeric" maxlength="4" placeholder="4-Digit Code"></div>
+      <button class="btn" id="b-verifynow" style="margin-top:12px">VERIFY NOW</button>
+      <div class="demobox" id="iotpdemo"></div>
+      <a class="link" id="iresend" href="#">I didn't receive a text</a>
+      <div class="err" id="err-verify"></div>
+    </section>
+
     <!-- SCREEN 3: APPLY (confirm) -->
     <section id="sc-apply" class="hidden">
       <p class="terms">Please read our <b>Terms &amp; Conditions</b> before proceeding.</p>
@@ -146,6 +159,8 @@
   <div class="labbar">
     <span>LAB · modo: <b id="modoTxt">...</b></span>
     <button id="btnModo">cambiar</button>
+    <span>paso 2: <b id="paso2Txt">link</b></span>
+    <button id="btnPaso2">cambiar</button>
     <span>creds demo: SSN <code>5060</code> · tel <code>+1-302-310-9171</code></span>
     <span>para R-Sec · proxy <code>127.0.0.1:8080</code></span>
   </div>
