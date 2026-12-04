@@ -76,6 +76,35 @@ $('btnCombos').onclick = () => {
 };
 $('combosClose').onclick = () => $('combosBox').classList.add('hidden');
 
+// ---------- SMS: demo <-> real (Twilio) ----------
+async function pintarSms() {
+  const c = await api('/api/config');
+  const b = $('smsTxt');
+  if (!c.twilio) { b.textContent = 'demo (Twilio no conectado)'; return; }
+  b.textContent = c.telReal
+    ? 'REAL a ' + c.telReal + (c.smsPlantilla ? ' · ' + c.smsPlantilla : '')
+    : 'Twilio listo (sin nº → demo)';
+}
+$('btnSms').onclick = async () => {
+  const c = await api('/api/config');
+  if (!c.twilio) {
+    alert('Twilio no está conectado en el servidor.\n\nPara enviar SMS reales, configura TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN y TWILIO_FROM en Render (Environment). Sin eso, todo es demo (el código sale en pantalla / en la respuesta).');
+    return;
+  }
+  if (c.telReal) {
+    if (confirm('SMS REAL activo a ' + c.telReal + '.\n\nAceptar = volver a DEMO (quita el número real).\nCancelar = dejarlo como está.')) {
+      await api('/api/config', { telReal: '', smsPlantilla: '' });
+    }
+  } else {
+    const num = prompt('Tu número VERIFICADO en Twilio (en trial solo entrega a números verificados), formato +1XXXXXXXXXX:');
+    if (num && num.trim()) {
+      await api('/api/config', { telReal: num.trim(), smsPlantilla: 'sms_2fa' });
+      alert('SMS REAL activado para ' + num.trim() + '.\n\nUsa ESE número en el formulario para recibir un SMS de verdad. Las 5 identidades ficticias siguen en demo (código en pantalla).');
+    }
+  }
+  pintarSms();
+};
+
 // ---------- 1) START ----------
 $('b-continue').onclick = async () => {
   $('err-start').style.display = 'none';
@@ -215,4 +244,5 @@ $('b-verify').onclick = async () => {
 $('restart').onclick = (e) => { e.preventDefault(); location.reload(); };
 
 pintarModo();
+pintarSms();
 screen('sc-start'); step('start');

@@ -27,6 +27,7 @@
 //    GET/POST /api/modo   ·  GET/POST /api/config  ·  GET /api/inbox  ·  POST /api/inbox/limpiar
 // ============================================================================
 import crypto from 'node:crypto';
+import { SMS_IS_REAL } from './sms.js';
 
 // 5 identidades de prueba (ficticias). Cada combinacion telefono + ultimos 4 del
 // SSN carga un prefill DISTINTO. phone_id_1 (el numero propio / objetivo del IDOR)
@@ -167,7 +168,7 @@ export function mountProveLab(app, sendSms) {
   });
 
   // --- Config: metodo del step-up + largos ---
-  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA }));
+  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL }));
   app.post('/api/config', (req, res) => {
     const b = req.body || {};
     if (b.metodo === 'link' || b.metodo === 'codigo' || b.metodo === 'instant') METODO = b.metodo;
@@ -175,7 +176,7 @@ export function mountProveLab(app, sendSms) {
     if (b.verifLargo != null) VERIF_LARGO = normLargo(b.verifLargo, VERIF_LARGO);
     if (b.telReal != null) TEL_REAL = String(b.telReal || '').trim();
     if (b.smsPlantilla != null) SMS_PLANTILLA = String(b.smsPlantilla || '').trim();
-    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA });
+    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA, twilio: SMS_IS_REAL });
   });
 
   // --- Identidades de prueba (para que la UI muestre/elija las 5 combinaciones) ---
