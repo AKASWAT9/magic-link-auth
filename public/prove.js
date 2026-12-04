@@ -92,15 +92,17 @@ $('btnSms').onclick = async () => {
     return;
   }
   if (c.telReal) {
-    if (confirm('SMS REAL activo a ' + c.telReal + '.\n\nAceptar = volver a DEMO (quita el número real).\nCancelar = dejarlo como está.')) {
-      await api('/api/config', { telReal: '', smsPlantilla: '' });
-    }
+    // Ya hay número real: se puede EDITAR (si verificaste otro) o vaciar para DEMO.
+    const num = prompt('Número VERIFICADO en Twilio para SMS real.\nEdítalo si verificaste otro número. Déjalo VACÍO para volver a DEMO:', c.telReal);
+    if (num === null) return; // cancelar: sin cambios
+    const v = num.trim();
+    if (v) { await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' }); alert('SMS real activado para ' + v + '.'); }
+    else { await api('/api/config', { telReal: '', smsPlantilla: '' }); alert('Vuelto a DEMO (sin número real).'); }
   } else {
     const num = prompt('Tu número VERIFICADO en Twilio (en trial solo entrega a números verificados), formato +1XXXXXXXXXX:');
-    if (num && num.trim()) {
-      await api('/api/config', { telReal: num.trim(), smsPlantilla: 'sms_2fa' });
-      alert('SMS REAL activado para ' + num.trim() + '.\n\nUsa ESE número en el formulario para recibir un SMS de verdad. Las 5 identidades ficticias siguen en demo (código en pantalla).');
-    }
+    if (num === null) return;
+    const v = num.trim();
+    if (v) { await api('/api/config', { telReal: v, smsPlantilla: 'sms_2fa' }); alert('SMS real activado para ' + v + '.\nUsa ESE número en el formulario; las identidades ficticias siguen en demo.'); }
   }
   pintarSms();
 };
