@@ -28,13 +28,31 @@
 // ============================================================================
 import crypto from 'node:crypto';
 
-// Identidad de prueba (ficticia, estilo captura "DEMO ADAMS").
-const VALIDO = { phone: '+1-302-310-9171', ssn4: '5060' };
+// 5 identidades de prueba (ficticias). Cada combinacion telefono + ultimos 4 del
+// SSN carga un prefill DISTINTO. phone_id_1 (el numero propio / objetivo del IDOR)
+// es el telefono de la identidad que se verifico en la sesion.
+const IDENTIDADES = [
+  { phone: '+1-302-310-9171', ssn4: '5060', op: 'Verizon',
+    prefill: { nombre: 'DEMO ADAMS', direccion: '1301 N Harrison St, Apt 306, Wilmington, DE 19806', dob: '09/30/1990', ssn: 'xxx-xx-5060', telefono: '(302) 310-9171 (Cell)' } },
+  { phone: '+1-786-555-0142', ssn4: '4417', op: 'T-Mobile',
+    prefill: { nombre: 'MARIA GOMEZ', direccion: '820 SW 8th St, Apt 5, Miami, FL 33130', dob: '04/12/1991', ssn: 'xxx-xx-4417', telefono: '(786) 555-0142 (Cell)' } },
+  { phone: '+1-212-555-0188', ssn4: '9032', op: 'AT&T',
+    prefill: { nombre: 'JOHN CARTER', direccion: '350 5th Ave, Fl 21, New York, NY 10118', dob: '11/23/1985', ssn: 'xxx-xx-9032', telefono: '(212) 555-0188 (Cell)' } },
+  { phone: '+1-415-555-0197', ssn4: '2671', op: 'Mint',
+    prefill: { nombre: 'LINDA NGUYEN', direccion: '1 Market St, Ste 300, San Francisco, CA 94105', dob: '07/08/1996', ssn: 'xxx-xx-2671', telefono: '(415) 555-0197 (Cell)' } },
+  { phone: '+1-312-555-0164', ssn4: '8125', op: 'US Cellular',
+    prefill: { nombre: 'ROBERT BROWN', direccion: '233 S Wacker Dr, Chicago, IL 60606', dob: '02/17/1979', ssn: 'xxx-xx-8125', telefono: '(312) 555-0164 (Cell)' } },
+];
 
-// Numeros "en archivo" (ficticios, rango 555). phone_id_1 = el numero propio
-// (prefill/SNA); los VIEJOS (2,3,4) son los que la pantalla ofrece en el step-up.
+// Telefono REAL para probar Twilio: si lo defines (env MISITIO_TEL_REAL o
+// POST /api/config {telReal:"+1..."}) y escribes ESE numero en la identidad,
+// se acepta CUALQUIER SSN4 y se carga su prefill, PERO el codigo OTP que se valida
+// es el VERDADERO (el que llega por SMS a tu telefono). Vacio = desactivado.
+let TEL_REAL = process.env.MISITIO_TEL_REAL || '';
+const TWILIO_IDENT = 0; // que prefill usar en modo Twilio (indice de IDENTIDADES)
+
+// Numeros OFRECIDOS en el step-up (los "viejos", comunes a todas las identidades).
 const NUM = {
-  phone_id_1: { val: process.env.MISITIO_MINUM || '+1-302-310-9171', op: 'Verizon' },
   phone_id_2: { val: '+1-786-555-9900', op: 'T-Mobile' },
   phone_id_3: { val: '+1-212-555-0101', op: 'AT&T' },
   phone_id_4: { val: '+1-415-555-7788', op: 'Mint' },
@@ -42,13 +60,17 @@ const NUM = {
 const VIEJOS = ['phone_id_2', 'phone_id_3', 'phone_id_4'];
 
 let MODO = 'vulnerable';   // 'vulnerable' | 'seguro'
-let METODO = 'codigo';     // 'link' | 'codigo' (para el step-up por link)
+let METODO = 'codigo';     // 'link' | 'codigo' | 'instant'
 let OTP_LARGO = 6;
 let VERIF_LARGO = 4;
 
-const sesiones = new Map(); // psid -> { verificado, prefill, challenge, link, intentosCod }
+const sesiones = new Map(); // psid -> { verificado, ident, prefill, challenge, link, instantOtp, intentosCod }
 const INBOX = [];           // bandeja SMS simulada
 const intentosId = new Map();
+
+const soloDig = (s) => String(s || '').replace(/[^0-9]/g, '');
+const ultimos10 = (s) => soloDig(s).slice(-10);
+function mismoTel(a, b) { const x = ultimos10(a), y = ultimos10(b); return !!x && x === y; }
 
 const rid = (n) => crypto.randomBytes(n || 8).toString('hex');
 function genCodigo(n) {
@@ -58,12 +80,13 @@ function genCodigo(n) {
 }
 function normLargo(n, def) { n = Number(n); return (n === 4 || n === 5 || n === 6) ? n : (def || 6); }
 function enmascarar(num) {
-  const d = String(num || '').replace(/[^0-9]/g, '');
+  const d = soloDig(num);
   if (d.length < 10) return num;
   const u = d.slice(-10);
   return '+1-' + u.slice(0, 3) + '-***-' + u.slice(6);
 }
-// Acepta ph_2 | phone_id_2 | 2 -> 'phone_id_2'
+// Acepta ph_2 | phone_id_2 | 2 -> 'phone_id_2' (solo numeros OFRECIDOS). El ph_1
+// (numero propio de la identidad) se maneja aparte con esUno()/miNumero().
 function normId(x) {
   const s = String(x || '').trim();
   const m = s.match(/(\d+)/);
@@ -71,20 +94,30 @@ function normId(x) {
   const id = 'phone_id_' + m[1];
   return NUM[id] ? id : '';
 }
+function esUno(x) { const m = String(x || '').match(/(\d+)/); return !!m && m[1] === '1'; }
 
-function construirPrefill() {
+// Busca la identidad por (telefono, ssn4). Si TEL_REAL esta activo y el telefono
+// coincide, acepta CUALQUIER ssn4 (modo Twilio) y usa su prefill con el tel real.
+function buscarIdentidad(phone, ssn4) {
+  if (TEL_REAL && mismoTel(phone, TEL_REAL)) {
+    const base = IDENTIDADES[TWILIO_IDENT];
+    return { phone: TEL_REAL, ssn4: String(ssn4 || ''), op: base.op, real: true,
+      prefill: Object.assign({}, base.prefill, { telefono: TEL_REAL + ' (Cell)' }) };
+  }
+  const p = ultimos10(phone);
+  return IDENTIDADES.find((i) => ultimos10(i.phone) === p && i.ssn4 === String(ssn4 || '')) || null;
+}
+// El numero propio de la sesion (phone_id_1 / objetivo del IDOR).
+function miNumero(s) { return (s && s.ident && s.ident.phone) || IDENTIDADES[0].phone; }
+
+function construirPrefill(ident) {
   // VULNERABLE: entrega datos personales ANTES de verificar el codigo (fuga).
   // SEGURO: solo lo minimo y enmascarado.
+  const tel = (ident && ident.phone) || IDENTIDADES[0].phone;
+  const pf = (ident && ident.prefill) || IDENTIDADES[0].prefill;
   return (MODO === 'seguro')
-    ? { nombre: 'D*** A****', numero: enmascarar(NUM.phone_id_1.val), telefono: enmascarar(NUM.phone_id_1.val) + ' (Cell)', ssn: 'xxx-xx-****', dob: '**/**/****', prefillMinimo: true }
-    : {
-        nombre: 'DEMO ADAMS',
-        direccion: '1301 N Harrison St, Apt 306, Wilmington, DE 19806',
-        dob: '09/30/2026',
-        numero: NUM.phone_id_1.val,
-        telefono: '(302) 310-9171 (Cell)',
-        ssn: 'xxx-xx-5060',
-      };
+    ? { nombre: String(pf.nombre || '').replace(/\B\w/g, '*'), numero: enmascarar(tel), telefono: enmascarar(tel) + ' (Cell)', ssn: 'xxx-xx-****', dob: '**/**/****', prefillMinimo: true }
+    : { nombre: pf.nombre, direccion: pf.direccion, dob: pf.dob, numero: tel, telefono: pf.telefono, ssn: pf.ssn };
 }
 
 // Registra el SMS en la bandeja y, si hay proveedor real (Twilio via sms.js), lo envia.
@@ -112,14 +145,21 @@ export function mountProveLab(app, sendSms) {
   });
 
   // --- Config: metodo del step-up + largos ---
-  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO }));
+  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL }));
   app.post('/api/config', (req, res) => {
     const b = req.body || {};
     if (b.metodo === 'link' || b.metodo === 'codigo' || b.metodo === 'instant') METODO = b.metodo;
     if (b.otpLargo != null) OTP_LARGO = normLargo(b.otpLargo, OTP_LARGO);
     if (b.verifLargo != null) VERIF_LARGO = normLargo(b.verifLargo, VERIF_LARGO);
-    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO });
+    if (b.telReal != null) TEL_REAL = String(b.telReal || '').trim();
+    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL });
   });
+
+  // --- Identidades de prueba (para que la UI muestre/elija las 5 combinaciones) ---
+  app.get('/api/identidades', (req, res) => res.json({
+    identidades: IDENTIDADES.map((i) => ({ phone: i.phone, ssn4: i.ssn4, nombre: i.prefill.nombre, op: i.op })),
+    telReal: TEL_REAL
+  }));
 
   // --- Bandeja de SMS ---
   app.get('/api/inbox', (req, res) => res.json({ inbox: INBOX, modo: MODO }));
@@ -132,15 +172,16 @@ export function mountProveLab(app, sendSms) {
     const fallos = intentosId.get(tel) || 0;
     if (MODO === 'seguro' && fallos >= 5)
       return res.status(429).json({ error: 'Demasiados intentos. Identidad bloqueada temporalmente.', bloqueado: true });
-    if (tel !== VALIDO.phone || String(b.ssn4 || '') !== VALIDO.ssn4) {
+    const ident = buscarIdentidad(tel, b.ssn4);
+    if (!ident) {
       intentosId.set(tel, fallos + 1);
       return res.status(401).json({ error: 'Telefono o SSN (ultimos 4) no coinciden.' });
     }
     intentosId.set(tel, 0);
-    const prefill = construirPrefill();
-    setSes(res, { verificado: true, prefill, intentosCod: 0 });
+    const prefill = construirPrefill(ident);
+    setSes(res, { verificado: true, ident, prefill, intentosCod: 0 });
     // verification_id cosmetico (estilo Prove) ademas de la cookie de sesion.
-    res.json({ ok: true, prefill, verification_id: 'ver_' + rid(4), mensaje: 'Identidad verificada. Prefill listo.' });
+    res.json({ ok: true, prefill, verification_id: 'ver_' + rid(4), twilio: !!ident.real, mensaje: 'Identidad verificada. Prefill listo.' });
   });
 
   // --- 2) Continuar -> step-up (ofrece los numeros viejos + apunta al HTML) ---
@@ -197,10 +238,11 @@ export function mountProveLab(app, sendSms) {
       return res.json({ ok: true, enviado_a: a, nota: 'Enviado a un numero en archivo. El codigo NO viaja aqui.' });
     }
     // VULNERABLE: confia en el numero del navegador / en phone_number_id (IDOR)
-    // y ADEMAS filtra el codigo en la respuesta.
-    const a = confirmado || (NUM[targetId] && NUM[targetId].val) || NUM.phone_id_2.val;
+    // y ADEMAS filtra el codigo en la respuesta. ph_1 = el numero propio de la sesion.
+    const pide1 = esUno(b.phone_number_id) || esUno(b.target);
+    const a = confirmado || (pide1 ? miNumero(s) : (NUM[targetId] ? NUM[targetId].val : miNumero(s)));
     enviarSMS(a, codigo); s.challenge = { codigo, a }; s.intentosCod = 0;
-    const esTuyo = a === NUM.phone_id_1.val;
+    const esTuyo = mismoTel(a, miNumero(s));
     res.json({ ok: true, enviado_a: a, codigo, is_yours: esTuyo, _fallo: 'VULNERABLE: confie en el numero del navegador (IDOR) y filtre el codigo.' });
   }
   app.post('/api/enviar-otp', enviarOtp);
@@ -239,7 +281,8 @@ export function mountProveLab(app, sendSms) {
       s.link = { token, a, ok: false };
       return res.json({ ok: true, enviado_a: a, status: 'NOTFOUND', nota: 'Link enviado a un numero en archivo. Abre el SMS para verificar.' });
     }
-    const a = confirmado || (NUM[targetId] && NUM[targetId].val) || NUM.phone_id_2.val;
+    const pide1 = esUno(b.phone_number_id) || esUno(b.target);
+    const a = confirmado || (pide1 ? miNumero(s) : (NUM[targetId] ? NUM[targetId].val : miNumero(s)));
     INBOX.unshift({ a, texto: 'Verifica tu identidad: ' + enlace, ts: new Date().toLocaleTimeString(), link: enlace });
     if (INBOX.length > 20) INBOX.pop();
     const autoAprobado = !!confirmado;
@@ -286,14 +329,15 @@ export function mountProveLab(app, sendSms) {
       s.instEnvios = (s.instEnvios || 0) + 1;
       if (s.instEnvios > 5) return res.status(429).json({ ok: false, error: 'Demasiados reenvios. Espera.', bloqueado: true });
       // Solo al numero propio verificado o a uno OFRECIDO (no confia en otro).
-      const a = (targetId && VIEJOS.indexOf(targetId) >= 0) ? NUM[targetId].val : NUM.phone_id_1.val;
+      const a = (targetId && VIEJOS.indexOf(targetId) >= 0) ? NUM[targetId].val : miNumero(s);
       enviarSMS(a, codigo); s.instantOtp = { codigo, a, intentos: 0 };
       return res.json({ ok: true, enviado_a: a, nota: 'Codigo de 4 digitos enviado. NO viaja en la respuesta.' });
     }
     // VULNERABLE: destino puede ser el phone_number_id elegido (IDOR) y el codigo se filtra.
-    const a = (targetId && NUM[targetId]) ? NUM[targetId].val : NUM.phone_id_1.val;
+    const pide1 = esUno(b.phone_number_id) || esUno(b.target);
+    const a = (!pide1 && targetId && NUM[targetId]) ? NUM[targetId].val : miNumero(s);
     enviarSMS(a, codigo); s.instantOtp = { codigo, a, intentos: 0 };
-    res.json({ ok: true, enviado_a: a, codigo, is_yours: a === NUM.phone_id_1.val, _fallo: 'VULNERABLE: OTP de 4 digitos filtrado en la respuesta.' });
+    res.json({ ok: true, enviado_a: a, codigo, is_yours: mismoTel(a, miNumero(s)), _fallo: 'VULNERABLE: OTP de 4 digitos filtrado en la respuesta.' });
   }
   app.post('/eapply/sendInstantOTP.action', enviarInstantOtp);
   app.post('/api/enviar-instant-otp', enviarInstantOtp);
@@ -310,14 +354,14 @@ export function mountProveLab(app, sendSms) {
       if (s.instantOtp.intentos >= 5) return res.status(429).json({ status: 'NOTFOUND', error: 'Demasiados intentos. Bloqueado.', bloqueado: true });
       if (code !== s.instantOtp.codigo) { s.instantOtp.intentos++; return res.status(401).json({ status: 'NOTFOUND', error: 'Codigo incorrecto.' }); }
       // Correcto -> SUCCESS + prefill (minimo/enmascarado en seguro).
-      return res.json({ status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill() });
+      return res.json({ status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill(s.ident) });
     }
     // VULNERABLE: acepta el codigo correcto O el verificationCode=Green del cliente
     // (bypass sin codigo). Nunca bloquea -> 4 digitos se pueden forzar.
     const okCode = !!(s.instantOtp && code && code === s.instantOtp.codigo);
     if (!okCode && !greenCliente) return res.json({ status: 'NOTFOUND' });
     res.json({
-      status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill(),
+      status: 'SUCCESS', verificationCode: 'Green', prefill: construirPrefill(s.ident),
       _fallo: greenCliente && !okCode ? 'VULNERABLE: confie en verificationCode=Green del cliente (bypass sin el codigo).' : 'VULNERABLE: sin limite de intentos en el OTP de 4 digitos.'
     });
   }

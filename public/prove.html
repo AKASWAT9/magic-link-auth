@@ -63,6 +63,17 @@
     .labbar { position:fixed; bottom:0; left:0; right:0; background:#0a2a4a; color:#cdd8e4; font-size:12px; padding:8px 14px; display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap; z-index:50 }
     .labbar b { color:#fff } .labbar code { background:#163a5e; color:#aecbe6; padding:1px 6px; border-radius:4px }
     .labbar button { background:#163a5e; color:#fff; border:0; border-radius:5px; padding:4px 9px; cursor:pointer; font-size:12px }
+    .combosbox { position:fixed; bottom:44px; left:50%; transform:translateX(-50%); width:min(560px,94vw); background:#0a2a4a; color:#dce7f2; border:1px solid #1d4a74; border-radius:10px; padding:12px 14px; z-index:60; box-shadow:0 10px 40px rgba(0,0,0,.5); font-size:13px }
+    .combosbox.hidden { display:none }
+    .combos-head { display:flex; justify-content:space-between; align-items:center }
+    .combos-head b { color:#fff }
+    .combos-head button { background:transparent; color:#9fc0e0; border:0; font-size:20px; cursor:pointer; line-height:1 }
+    .combos-note { margin:4px 0 8px; color:#9fb6cc }
+    .combos-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 9px; border:1px solid #163a5e; border-radius:7px; margin-bottom:6px; cursor:pointer }
+    .combos-row:hover { background:#10355a; border-color:#2d6aa0 }
+    .combos-row .who { color:#fff }
+    .combos-row code { background:#163a5e; color:#aecbe6; padding:1px 6px; border-radius:4px; font-size:12px }
+    .combos-twilio { margin:8px 0 0; color:#7fd3a3; font-size:12px }
     .hidden { display:none }
   </style>
 </head>
@@ -161,8 +172,19 @@
     <button id="btnModo">cambiar</button>
     <span>paso 2: <b id="paso2Txt">link</b></span>
     <button id="btnPaso2">cambiar</button>
-    <span>creds demo: SSN <code>5060</code> · tel <code>+1-302-310-9171</code></span>
+    <button id="btnCombos">combos demo</button>
     <span>para R-Sec · proxy <code>127.0.0.1:8080</code></span>
+  </div>
+
+  <!-- Panel de combinaciones demo (teléfono + SSN4 -> prefill distinto) -->
+  <div id="combosBox" class="combosbox hidden">
+    <div class="combos-head">
+      <b>Combinaciones de prueba</b>
+      <button id="combosClose" title="cerrar">×</button>
+    </div>
+    <p class="combos-note">Elige una para rellenar el formulario. Datos ficticios.</p>
+    <div id="combosList"></div>
+    <p class="combos-twilio" id="combosTwilio"></p>
   </div>
 
   <script src="/prove.js"></script>

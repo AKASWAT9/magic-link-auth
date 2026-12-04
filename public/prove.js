@@ -46,6 +46,36 @@ $('btnPaso2').onclick = async () => {
   try { await api('/api/config', { metodo: PASO2 === 'instant' ? 'instant' : 'link' }); } catch (e) { /* demo */ }
 };
 
+// ---------- combinaciones demo (5 identidades + modo Twilio) ----------
+async function pintarCombos() {
+  const r = await api('/api/identidades');
+  const box = $('combosList'); box.innerHTML = '';
+  (r.identidades || []).forEach((it) => {
+    const row = document.createElement('div');
+    row.className = 'combos-row';
+    row.innerHTML = '<span class="who">' + (it.nombre || '—') + ' · <small>' + (it.op || '') + '</small></span>' +
+      '<span>SSN <code>' + it.ssn4 + '</code> · tel <code>' + it.phone + '</code></span>';
+    row.onclick = () => {
+      $('phone').value = it.phone; $('ssn4').value = it.ssn4;
+      $('combosBox').classList.add('hidden');
+      $('err-start').style.display = 'none';
+    };
+    box.appendChild(row);
+  });
+  const tw = $('combosTwilio');
+  if (r.telReal) {
+    tw.textContent = '📲 Twilio activo: usa tel ' + r.telReal + ' con CUALQUIER SSN4 — llega SMS real y validas el código verdadero.';
+  } else {
+    tw.textContent = 'Twilio: sin número real configurado (R-Sec o /api/config {telReal} lo activa).';
+  }
+}
+$('btnCombos').onclick = () => {
+  const b = $('combosBox');
+  if (b.classList.contains('hidden')) { pintarCombos(); b.classList.remove('hidden'); }
+  else b.classList.add('hidden');
+};
+$('combosClose').onclick = () => $('combosBox').classList.add('hidden');
+
 // ---------- 1) START ----------
 $('b-continue').onclick = async () => {
   $('err-start').style.display = 'none';
@@ -55,7 +85,7 @@ $('b-continue').onclick = async () => {
   S.phone = phone; S.ssn4 = ssn4;
   const r = await api('/api/verificar-identidad', { phone, ssn4 });
   if (!r.ok) {
-    $('err-start').textContent = "We couldn't find your info with those details. (demo: SSN 5060 · +1-302-310-9171)";
+    $('err-start').textContent = "We couldn't find your info with those details. (usa el botón «combos demo» abajo)";
     $('err-start').style.display = 'block'; return;
   }
   S.verification_id = r.verification_id || '';
