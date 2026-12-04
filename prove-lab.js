@@ -26,12 +26,13 @@
 // ============================================================================
 import crypto from 'node:crypto';
 
-const VALIDO = { phone: '+1-305-555-1234', ssn4: '6789' };
+// Identidad de prueba (ficticia, estilo captura "DEMO ADAMS").
+const VALIDO = { phone: '+1-302-310-9171', ssn4: '5060' };
 
 // Numeros "en archivo" (ficticios, rango 555). phone_id_1 = el numero propio
 // (prefill/SNA); los VIEJOS (2,3,4) son los que la pantalla ofrece en el step-up.
 const NUM = {
-  phone_id_1: { val: process.env.MISITIO_MINUM || '+1-305-555-1234', op: 'Verizon' },
+  phone_id_1: { val: process.env.MISITIO_MINUM || '+1-302-310-9171', op: 'Verizon' },
   phone_id_2: { val: '+1-786-555-9900', op: 'T-Mobile' },
   phone_id_3: { val: '+1-212-555-0101', op: 'AT&T' },
   phone_id_4: { val: '+1-415-555-7788', op: 'Mint' },
@@ -73,8 +74,15 @@ function construirPrefill() {
   // VULNERABLE: entrega datos personales ANTES de verificar el codigo (fuga).
   // SEGURO: solo lo minimo y enmascarado.
   return (MODO === 'seguro')
-    ? { nombre: 'A** D***', numero: enmascarar(NUM.phone_id_1.val), prefillMinimo: true }
-    : { nombre: 'Ana Demo', direccion: '123 Main St, Philadelphia PA', dob: 'xx/xx/1990', numero: NUM.phone_id_1.val };
+    ? { nombre: 'D*** A****', numero: enmascarar(NUM.phone_id_1.val), telefono: enmascarar(NUM.phone_id_1.val) + ' (Cell)', ssn: 'xxx-xx-****', dob: '**/**/****', prefillMinimo: true }
+    : {
+        nombre: 'DEMO ADAMS',
+        direccion: '1301 N Harrison St, Apt 306, Wilmington, DE 19806',
+        dob: '09/30/2026',
+        numero: NUM.phone_id_1.val,
+        telefono: '(302) 310-9171 (Cell)',
+        ssn: 'xxx-xx-5060',
+      };
 }
 
 // Registra el SMS en la bandeja y, si hay proveedor real (Twilio via sms.js), lo envia.
