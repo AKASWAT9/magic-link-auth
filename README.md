@@ -88,6 +88,44 @@ Si no hay ni `BREVO_API_KEY` ni `SMTP_HOST`, el enlace se imprime en la consola 
 
 ---
 
+## Login por SMS (OTP) y onboarding estilo "Pre-Fill"
+
+Además del enlace mágico por email, el sistema incluye dos flujos basados en el teléfono:
+
+### Entrar por SMS — `/sms`
+La persona pone **su propio número**, recibe un **código de un solo uso (OTP)** y entra.
+Protecciones (en `server.js` / `db.js`):
+- código de 6 dígitos con **CSPRNG** (`auth.js` → `generateOtp`), guardado **solo como hash**;
+- **caduca en 5 min**, **máx. 5 intentos** por código y luego se quema;
+- **rate-limiting** por IP y **cooldown de reenvío** de 45 s (anti *SMS bombing*);
+- comparación en **tiempo constante** del hash.
+
+### Crear cuenta (demo Pre-Fill) — `/onboarding`
+Imita el flujo de **Prove Pre-Fill**: verifica la **posesión del teléfono** (el mismo OTP)
+y luego **autocompleta** nombre, fecha de nacimiento, dirección y SSN.
+
+> ⚠️ **En modo DEMO estos datos son FICTICIOS** (ver `prove.js`), claramente marcados en la UI.
+> El sistema **no** consulta datos reales de ninguna persona.
+
+**Enviar SMS de verdad** (si no, va en modo demo y el código sale por consola/pantalla):
+
+```
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=xxxxxxxx
+TWILIO_FROM=+1XXXXXXXXXX     # tu número Twilio
+```
+
+Se usa la API HTTP de Twilio (sin SDK). Para otro proveedor, adapta `sms.js`.
+
+### Integrar un proveedor real de Pre-Fill (camino B — para más adelante)
+`prove.js` ya está preparado: define `PROVE_CLIENT_ID` y `PROVE_API_KEY` y el módulo
+pasa a modo `live`, **pero la consulta real está sin implementar a propósito**: lanza un
+error en vez de devolver PII. Solo debes completar `prefillFromPhone()` cuando tengas
+**contrato con el proveedor, propósito permitido y consentimiento** del usuario. Hasta
+entonces el sistema no fabrica ni filtra datos reales.
+
+---
+
 ## Dónde desplegarlo (producción)
 
 Cualquiera de estos sirve. Lo importante en producción:
@@ -120,12 +158,17 @@ Cualquiera de estos sirve. Lo importante en producción:
 
 ```
 magic-link-auth/
-├── server.js          # servidor + rutas (pedir / verificar / sesión / logout)
-├── db.js              # SQLite + esquema
-├── auth.js            # tokens, hash, ids de sesión
-├── mailer.js          # envío del enlace (o consola en modo dev)
-├── public/index.html  # pantalla de login
-├── .env.example       # plantilla de configuración
+├── server.js             # servidor + todas las rutas
+├── db.js                 # SQLite + esquema (users, login_tokens, otp_codes, accounts, sessions)
+├── auth.js               # tokens, hash, OTP, ids de sesión
+├── mailer.js             # envío del enlace mágico (Brevo API / SMTP / consola)
+├── sms.js                # envío de SMS (Twilio API / consola en modo demo)
+├── prove.js              # adaptador Pre-Fill (demo ficticio; live preparado)
+├── public/
+│   ├── index.html        # login por email + accesos a SMS y onboarding
+│   ├── sms.html / sms.js         # login por código SMS
+│   └── onboarding.html / .js     # alta estilo Pre-Fill (demo)
+├── .env.example          # plantilla de configuración
 └── package.json
 ```
 
@@ -137,4 +180,11 @@ magic-link-auth/
 | GET  | `/auth/verify?token=...` | Verifica el enlace y crea la sesión |
 | GET  | `/auth/me` | Dice si hay sesión y de quién |
 | POST | `/auth/logout` | Cierra la sesión |
+| POST | `/auth/sms/request` | Envía un código OTP a un teléfono |
+| POST | `/auth/sms/verify` | Verifica el OTP y crea la sesión |
+| GET  | `/sms` | Pantalla de login por SMS |
+| GET  | `/onboarding` | Alta estilo Pre-Fill (demo) |
+| POST | `/onboarding/send-code` | Envía OTP (exige consentimiento) |
+| POST | `/onboarding/verify-code` | Verifica OTP y autocompleta (datos demo) |
+| POST | `/onboarding/create` | Crea la cuenta con los datos verificados |
 | GET  | `/dashboard` | Página protegida (requiere sesión) |

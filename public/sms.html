@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Entrar con codigo por SMS</title>
+  <style>
+    :root { color-scheme: dark }
+    * { box-sizing: border-box }
+    body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6;
+           display:grid; place-items:center; min-height:100vh; margin:0 }
+    .card { background:#141925; border:1px solid #232a3b; border-radius:16px;
+            padding:32px; max-width:420px; width:90%; box-shadow:0 10px 40px rgba(0,0,0,.4) }
+    h1 { font-size:22px; margin:0 0 6px }
+    .sub { color:#9aa4b2; margin:0 0 22px; line-height:1.5 }
+    label { display:block; font-size:13px; color:#9aa4b2; margin-bottom:6px }
+    input { width:100%; padding:12px 14px; border-radius:10px; border:1px solid #2a3245;
+            background:#0f1420; color:#e6e6e6; font-size:15px }
+    input.otp { letter-spacing:8px; text-align:center; font-size:22px }
+    button { width:100%; margin-top:14px; padding:12px; border:0; border-radius:10px;
+             background:#3b6fe0; color:#fff; font-size:15px; font-weight:600; cursor:pointer }
+    button:hover { background:#3463cf }
+    .msg { margin-top:16px; padding:12px 14px; border-radius:10px; display:none; line-height:1.4 }
+    .msg.ok { background:#13251a; border:1px solid #1f5137; color:#49d17f }
+    .msg.err { background:#2a1414; border:1px solid #5a2020; color:#f08a8a }
+    .demo { margin-top:12px; padding:10px 12px; border-radius:10px; display:none;
+            background:#1a1608; border:1px solid #4a3a12; color:#f0b43c; font-size:13px; line-height:1.4 }
+    .hidden { display:none }
+    .back { display:inline-block; margin-top:18px; color:#6ea8fe; text-decoration:none; font-size:13px }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Entrar por SMS</h1>
+    <p class="sub">Escribe <strong>tu</strong> numero y te enviamos un codigo de un solo uso.</p>
+
+    <form id="phone-form">
+      <label for="phone">Tu numero (con prefijo, ej. +34...)</label>
+      <input id="phone" name="phone" type="tel" placeholder="+34 600 000 000" required autocomplete="tel">
+      <button type="submit">Enviar codigo</button>
+    </form>
+
+    <form id="code-form" class="hidden">
+      <label for="code">Codigo recibido (6 digitos)</label>
+      <input id="code" name="code" class="otp" inputmode="numeric" maxlength="6"
+             pattern="\d{6}" placeholder="------" autocomplete="one-time-code" required>
+      <button type="submit">Verificar y entrar</button>
+    </form>
+
+    <div id="demo" class="demo"></div>
+    <div id="msg" class="msg"></div>
+    <a class="back" href="/">&larr; Otras formas de entrar</a>
+  </div>
+
+  <script src="/sms.js"></script>
+</body>
+</html>

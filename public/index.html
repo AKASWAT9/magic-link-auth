@@ -21,6 +21,12 @@
     button:hover { background:#3463cf }
     .msg { margin-top:16px; padding:12px 14px; border-radius:10px; display:none;
            background:#13251a; border:1px solid #1f5137; color:#49d17f; line-height:1.4 }
+    .sep { display:flex; align-items:center; gap:10px; margin:22px 0 16px; color:#5b6678; font-size:12px }
+    .sep::before, .sep::after { content:""; flex:1; height:1px; background:#232a3b }
+    .alt { display:flex; flex-direction:column; gap:10px }
+    .alt a { display:block; text-align:center; padding:11px; border-radius:10px;
+             border:1px solid #2a3245; color:#cdd6e6; text-decoration:none; font-size:14px }
+    .alt a:hover { background:#0f1420; border-color:#3b6fe0 }
   </style>
 </head>
 <body>
@@ -35,6 +41,12 @@
     </form>
 
     <div id="msg" class="msg"></div>
+
+    <div class="sep">o</div>
+    <div class="alt">
+      <a href="/sms">Entrar con codigo por SMS</a>
+      <a href="/onboarding">Crear cuenta (demo Pre-Fill)</a>
+    </div>
   </div>
 
   <!-- Script externo (mismo origen) para cumplir la CSP de helmet -->

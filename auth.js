@@ -23,3 +23,18 @@ export function generateSessionId() {
 export function newRequestCookie() {
   return crypto.randomBytes(16).toString('base64url');
 }
+
+// Codigo OTP numerico de 6 digitos para SMS, generado con un CSPRNG.
+// OJO: 6 digitos = poca entropia (1 entre 1.000.000). La seguridad real viene
+// de: caducidad corta, limite de intentos y rate-limiting (ver server.js / db.js).
+export function generateOtp() {
+  return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+// Comparacion en tiempo constante (evita ataques de temporizacion al comparar hashes).
+export function safeEqualHex(a, b) {
+  const ba = Buffer.from(String(a), 'hex');
+  const bb = Buffer.from(String(b), 'hex');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}

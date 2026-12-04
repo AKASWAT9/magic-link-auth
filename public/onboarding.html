@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Crear cuenta · Pre-Fill (demo)</title>
+  <style>
+    :root { color-scheme: dark }
+    * { box-sizing: border-box }
+    body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6;
+           display:grid; place-items:center; min-height:100vh; margin:0; padding:24px }
+    .card { background:#141925; border:1px solid #232a3b; border-radius:18px;
+            padding:30px; max-width:440px; width:100%; box-shadow:0 10px 40px rgba(0,0,0,.45) }
+    .brandrow { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px }
+    .logo { display:flex; align-items:center; gap:9px; font-weight:700; font-size:15px }
+    .logo .dot { width:22px; height:22px; border-radius:7px;
+                 background:linear-gradient(135deg,#3b6fe0,#8a5cf6) }
+    .demo-badge { padding:4px 10px; border-radius:999px; background:#3a2a08; color:#f0b43c;
+                  border:1px solid #6b4e16; font-size:11px; font-weight:700; letter-spacing:.3px }
+    h1 { font-size:22px; margin:0 0 6px }
+    .sub { color:#9aa4b2; margin:0 0 20px; line-height:1.5; font-size:14px }
+    label { display:block; font-size:13px; color:#9aa4b2; margin-bottom:6px }
+    input[type=tel], input[type=text] { width:100%; padding:12px 14px; border-radius:10px;
+            border:1px solid #2a3245; background:#0f1420; color:#e6e6e6; font-size:15px }
+    input.otp { letter-spacing:8px; text-align:center; font-size:22px }
+    button { width:100%; margin-top:16px; padding:13px; border:0; border-radius:10px;
+             background:#3b6fe0; color:#fff; font-size:15px; font-weight:600; cursor:pointer }
+    button:hover { background:#3463cf }
+    button.ghost { background:#1d2433; border:1px solid #2a3245; color:#cdd6e6; margin-top:10px }
+    .consent { display:flex; gap:10px; align-items:flex-start; margin-top:16px;
+               font-size:13px; color:#9aa4b2; line-height:1.45 }
+    .consent input { margin-top:2px }
+    .msg { margin-top:16px; padding:12px 14px; border-radius:10px; display:none; line-height:1.4; font-size:14px }
+    .msg.ok { background:#13251a; border:1px solid #1f5137; color:#49d17f }
+    .msg.err { background:#2a1414; border:1px solid #5a2020; color:#f08a8a }
+    .demo-hint { margin-top:12px; padding:10px 12px; border-radius:10px; display:none;
+                 background:#1a1608; border:1px solid #4a3a12; color:#f0b43c; font-size:13px; line-height:1.4 }
+    .hidden { display:none }
+    .back { display:inline-block; margin-top:18px; color:#6ea8fe; text-decoration:none; font-size:13px }
+
+    /* Tarjeta de identidad autocompletada */
+    .ident { border:1px solid #232a3b; border-radius:14px; overflow:hidden; margin-top:6px;
+             animation:fade .35s ease }
+    @keyframes fade { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+    .ident .field { display:flex; align-items:center; gap:12px; padding:13px 15px;
+                    border-bottom:1px solid #1b2230 }
+    .ident .field:last-child { border-bottom:0 }
+    .check { flex:0 0 auto; width:22px; height:22px; border-radius:50%; background:#15351f;
+             border:1px solid #2c7a4b; color:#49d17f; display:grid; place-items:center;
+             font-size:13px; font-weight:700 }
+    .ident .text { flex:1; min-width:0 }
+    .ident .text .k { font-size:12px; color:#8390a2 }
+    .ident .text .v { font-size:15px; color:#e6e6e6; font-weight:600;
+                      white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+    .steps { display:flex; gap:6px; margin-bottom:18px }
+    .steps .s { flex:1; height:4px; border-radius:2px; background:#232a3b }
+    .steps .s.on { background:#3b6fe0 }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brandrow">
+      <div class="logo"><span class="dot"></span> IdentID</div>
+      <span class="demo-badge">DEMO · datos ficticios</span>
+    </div>
+
+    <div class="steps">
+      <div class="s on" id="st1"></div>
+      <div class="s" id="st2"></div>
+      <div class="s" id="st3"></div>
+    </div>
+
+    <!-- Paso 1: telefono + consentimiento -->
+    <section id="step-phone">
+      <h1>Crea tu cuenta</h1>
+      <p class="sub">Verificamos tu telefono y autocompletamos tus datos. Rapido y sin formularios largos.</p>
+      <form id="phone-form">
+        <label for="phone">Numero de telefono (con prefijo, ej. +34...)</label>
+        <input id="phone" name="phone" type="tel" placeholder="+34 600 000 000" required autocomplete="tel">
+        <label class="consent">
+          <input id="consent" type="checkbox">
+          <span>Doy mi consentimiento para verificar mi telefono y autocompletar
+          mis datos de identidad para crear la cuenta.</span>
+        </label>
+        <button type="submit">Continuar</button>
+      </form>
+    </section>
+
+    <!-- Paso 2: codigo -->
+    <section id="step-code" class="hidden">
+      <h1>Verifica tu telefono</h1>
+      <p class="sub">Introduce el codigo de 6 digitos que te hemos enviado.</p>
+      <form id="code-form">
+        <input id="code" class="otp" inputmode="numeric" maxlength="6" pattern="\d{6}"
+               placeholder="------" autocomplete="one-time-code" required>
+        <button type="submit">Verificar</button>
+      </form>
+      <div id="demo-hint" class="demo-hint"></div>
+    </section>
+
+    <!-- Paso 3: datos autocompletados -->
+    <section id="step-review" class="hidden">
+      <h1>Confirma tus datos</h1>
+      <p class="sub">Autocompletado a partir de tu telefono verificado.
+         <strong>Son datos ficticios de demostracion.</strong></p>
+      <div class="ident" id="ident"></div>
+      <button id="create-btn">Crear cuenta</button>
+      <button class="ghost" id="restart-btn" type="button">Empezar de nuevo</button>
+    </section>
+
+    <div id="msg" class="msg"></div>
+    <a class="back" href="/">&larr; Otras formas de entrar</a>
+  </div>
+
+  <script src="/onboarding.js"></script>
+</body>
+</html>
