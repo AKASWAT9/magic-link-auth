@@ -50,6 +50,9 @@ const IDENTIDADES = [
 // es el VERDADERO (el que llega por SMS a tu telefono). Vacio = desactivado.
 let TEL_REAL = process.env.MISITIO_TEL_REAL || '';
 const TWILIO_IDENT = 0; // que prefill usar en modo Twilio (indice de IDENTIDADES)
+// Plantilla SMS predefinida para cuentas TRIAL de Twilio (p.ej. 'sms_2fa'). Si esta
+// vacia, se envia el texto normal (cuentas de pago). Solo afecta al envio real.
+let SMS_PLANTILLA = process.env.MISITIO_SMS_PLANTILLA || '';
 
 // Numeros OFRECIDOS en el step-up (los "viejos", comunes a todas las identidades).
 const NUM = {
@@ -131,7 +134,7 @@ function hacerEnviarSMS(sendSms) {
     const a4 = soloDig(numero).slice(-4);
     SMS_ESTADO = { intento: true, ok: null, error: null, ts: new Date().toISOString(), a4 };
     try {
-      Promise.resolve(sendSms(numero, texto))
+      Promise.resolve(sendSms(numero, texto, { template: SMS_PLANTILLA }))
         .then(() => { SMS_ESTADO = { intento: true, ok: true, error: null, ts: new Date().toISOString(), a4 }; })
         .catch((e) => { SMS_ESTADO = { intento: true, ok: false, error: String(e && e.message || e).slice(0, 500), ts: new Date().toISOString(), a4 }; });
     } catch (e) {
@@ -155,14 +158,15 @@ export function mountProveLab(app, sendSms) {
   });
 
   // --- Config: metodo del step-up + largos ---
-  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL }));
+  app.get('/api/config', (req, res) => res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA }));
   app.post('/api/config', (req, res) => {
     const b = req.body || {};
     if (b.metodo === 'link' || b.metodo === 'codigo' || b.metodo === 'instant') METODO = b.metodo;
     if (b.otpLargo != null) OTP_LARGO = normLargo(b.otpLargo, OTP_LARGO);
     if (b.verifLargo != null) VERIF_LARGO = normLargo(b.verifLargo, VERIF_LARGO);
     if (b.telReal != null) TEL_REAL = String(b.telReal || '').trim();
-    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL });
+    if (b.smsPlantilla != null) SMS_PLANTILLA = String(b.smsPlantilla || '').trim();
+    res.json({ metodo: METODO, otpLargo: OTP_LARGO, verifLargo: VERIF_LARGO, modo: MODO, telReal: TEL_REAL, smsPlantilla: SMS_PLANTILLA });
   });
 
   // --- Identidades de prueba (para que la UI muestre/elija las 5 combinaciones) ---

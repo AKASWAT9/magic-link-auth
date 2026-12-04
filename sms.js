@@ -22,9 +22,13 @@ export const SMS_PROVIDER = hasTwilio ? 'twilio' : 'demo';
 // mostrar el codigo en pantalla en modo demo o no).
 export const SMS_IS_REAL = hasTwilio;
 
-export async function sendSms(to, body) {
+export async function sendSms(to, body, opts = {}) {
   if (hasTwilio) {
     const auth = Buffer.from(`${TWILIO_SID}:${TWILIO_TOKEN}`).toString('base64');
+    // En cuentas TRIAL, Twilio solo acepta plantillas predefinidas (error 572006):
+    // el Body debe ser un identificador como 'sms_2fa', no texto libre. Si se pasa
+    // opts.template, se envia ese identificador; si no, el texto normal (cuentas de pago).
+    const cuerpo = (opts && opts.template) ? String(opts.template) : body;
     const res = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`,
       {
@@ -33,7 +37,7 @@ export async function sendSms(to, body) {
           Authorization: `Basic ${auth}`,
           'content-type': 'application/x-www-form-urlencoded',
         },
-        body: new URLSearchParams({ To: to, From: TWILIO_FROM, Body: body }),
+        body: new URLSearchParams({ To: to, From: TWILIO_FROM, Body: cuerpo }),
       }
     );
     if (!res.ok) {
